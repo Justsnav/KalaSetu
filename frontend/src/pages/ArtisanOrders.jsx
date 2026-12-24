@@ -1,250 +1,192 @@
-import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
-import {
-  ShoppingBag,
-  Clock,
-  MapPin,
-  Sparkles,
-  ArrowLeft,
-  CheckCircle,
-  Truck,
-  RefreshCw,
-  AlertCircle
-} from "lucide-react";
-import Navbar from "../components/Navbar";
-import api from "../api/axios";
+import { useState } from "react";
+import { Clock, MapPin, ShoppingBag } from "lucide-react";
+import Page, { BackLink, PageHeader } from "../components/Page";
+import ConfirmDialog from "../components/ConfirmDialog";
+import SafeImage from "../components/SafeImage";
+import StatusBadge from "../components/StatusBadge";
+import { EmptyState, ErrorState, Loader } from "../components/Feedback";
 import { useAuth } from "../context/AuthContext";
+import { useToast } from "../context/ToastContext";
+import { useApi } from "../hooks/useApi";
+import { ORDER_STATUSES } from "../lib/orderStatus";
+import { formatDate, formatPrice, getErrorMessage, pluralize, shortOrderId } from "../lib/format";
+import api from "../api/axios";
 
-const statusList = ["pending", "confirmed", "shipped", "delivered", "cancelled"];
+const OrderCard = ({ order, items, updating, onStatusChange }) => {
+  const { shippingAddress: ship } = order;
+  const revenue = items.reduce((sum, item) => sum + item.price * item.quantity, 0);
 
-const statusConfig = {
-  pending: { label: "Pending", bg: "bg-amber-500/10", text: "text-amber-300", border: "border-amber-500/30" },
-  confirmed: { label: "Confirmed", bg: "bg-blue-500/10", text: "text-blue-300", border: "border-blue-500/30" },
-  shipped: { label: "Shipped", bg: "bg-purple-500/10", text: "text-purple-300", border: "border-purple-500/30" },
-  delivered: { label: "Delivered", bg: "bg-emerald-500/10", text: "text-emerald-300", border: "border-emerald-500/30" },
-  cancelled: { label: "Cancelled", bg: "bg-red-500/10", text: "text-red-300", border: "border-red-500/30" }
+  return (
+    <article className="panel-dark p-6 md:p-8">
+      <header className="flex flex-col justify-between gap-4 border-b border-white/[0.06] pb-5 sm:flex-row sm:items-center">
+        <div>
+          <div className="flex flex-wrap items-center gap-3">
+            <h2 className="font-mono text-sm font-semibold">Order {shortOrderId(order._id)}</h2>
+            <StatusBadge status={order.status} tone="dark" />
+          </div>
+          <p className="mt-1.5 flex items-center gap-1 text-xs text-ash">
+            <Clock size={12} /> Received on {formatDate(order.createdAt)}
+          </p>
+        </div>
+
+        <label className="flex items-center gap-3 text-xs text-ash">
+          Update Status
+          <select
+            value={order.status}
+            // Cancelling is final, because the pieces go back on sale
+            disabled={updating || order.status === "cancelled"}
+            onChange={(e) => onStatusChange(order, e.target.value)}
+            className="field-dark w-auto py-2.5 text-xs font-semibold disabled:opacity-50"
+          >
+            {Object.entries(ORDER_STATUSES).map(([value, { label }]) => (
+              <option key={value} value={value}>{label}</option>
+            ))}
+          </select>
+        </label>
+      </header>
+
+      <ul className="divide-y divide-white/[0.06] py-5">
+        {items.map((item) => (
+          <li key={item._id} className="flex items-center gap-4 py-3 first:pt-0 last:pb-0">
+            <div className="h-16 w-16 shrink-0 overflow-hidden rounded-xl border border-white/[0.08] bg-panel-deep">
+              <SafeImage src={item.image} alt="" fallback="Item" />
+            </div>
+            <div className="min-w-0 flex-1">
+              <h3 className="truncate font-display text-2xl">{item.title}</h3>
+              <p className="text-xs text-ash">
+                Qty: <strong className="text-cream">{item.quantity}</strong> • {formatPrice(item.price)} each
+              </p>
+            </div>
+            <p className="shrink-0 font-display text-gold">{formatPrice(item.price * item.quantity)}</p>
+          </li>
+        ))}
+      </ul>
+
+      <footer className="flex flex-col justify-between gap-4 border-t border-white/[0.06] pt-5 text-sm text-ash sm:flex-row sm:items-end">
+        {ship && (
+          <address className="flex items-start gap-2 not-italic leading-relaxed">
+            <MapPin size={15} className="mt-1 shrink-0 text-gold" />
+            <span>
+              <strong className="text-cream">{ship.fullName}</strong> •{" "}
+              <a href={`tel:${ship.phone}`} className="text-gold hover:text-gold-light">{ship.phone}</a>
+              <br />
+              {ship.address}, {ship.city}, {ship.state} {ship.pincode}
+            </span>
+          </address>
+        )}
+        <p className="shrink-0">
+          Your Revenue: <strong className="font-display text-2xl text-cream">{formatPrice(revenue)}</strong>
+        </p>
+      </footer>
+    </article>
+  );
 };
 
 const ArtisanOrders = () => {
   const { user } = useAuth();
-  const [orders, setOrders] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
-  const [updatingId, setUpdatingId] = useState(null);
+  const showToast = useToast();
+  const { data, loading, error, reload, updateData } = useApi("/orders", "Failed to load customer orders.");
+  const orders = data?.orders || [];
 
-  const fetchOrders = async () => {
-    setLoading(true);
-    setError("");
+  const [filter, setFilter] = useState("all");
+  const [updatingId, setUpdatingId] = useState(null);
+  const [cancelling, setCancelling] = useState(null);
+
+  const visible = filter === "all" ? orders : orders.filter((order) => order.status === filter);
+
+  const updateStatus = async (order, status) => {
+    setUpdatingId(order._id);
     try {
-      const response = await api.get("/orders");
-      setOrders(response.data.orders || []);
+      await api.patch(`/orders/${order._id}/status`, { status });
+      updateData((prev) => ({
+        ...prev,
+        orders: prev.orders.map((o) => (o._id === order._id ? { ...o, status } : o)),
+      }));
+      showToast(`Order ${shortOrderId(order._id)} is now ${ORDER_STATUSES[status].label.toLowerCase()}.`);
     } catch (err) {
-      console.error("Error fetching artisan orders:", err);
-      setError("Failed to load customer orders.");
+      console.error("Failed to update status:", err);
+      showToast(getErrorMessage(err, "Failed to update order status."), "error");
     } finally {
-      setLoading(false);
+      setUpdatingId(null);
+      setCancelling(null);
     }
   };
 
-  useEffect(() => {
-    fetchOrders();
-  }, []);
-
-  const handleStatusChange = async (orderId, newStatus) => {
-    setUpdatingId(orderId);
-    try {
-      await api.patch(`/orders/${orderId}/status`, { status: newStatus });
-      setOrders((prev) =>
-        prev.map((o) => (o._id === orderId ? { ...o, status: newStatus } : o))
-      );
-    } catch (err) {
-      console.error("Failed to update status:", err);
-      alert(err.response?.data?.message || "Failed to update order status.");
-    } finally {
-      setUpdatingId(null);
-    }
+  const handleStatusChange = (order, status) => {
+    if (status === "cancelled") setCancelling(order);
+    else updateStatus(order, status);
   };
 
   return (
-    <div className="min-h-screen bg-[#17120f] text-[#f5efe8]">
-      <Navbar />
+    <Page title="Customer Orders" tone="dark" width="max-w-[1300px]">
+      <BackLink to="/artisan/dashboard" tone="dark">Back to Dashboard</BackLink>
+      <PageHeader eyebrow="Customer Orders" title="Manage Workshop Orders" tone="dark">
+        {data && pluralize(orders.length, "order")}
+      </PageHeader>
 
-      <main className="mx-auto max-w-[1300px] px-5 py-8 md:px-8 lg:py-12">
-        {/* BACK LINK */}
-        <Link
-          to="/artisan/dashboard"
-          className="group mb-8 inline-flex items-center gap-2 text-sm text-[#8d8177] transition hover:text-[#d4af37]"
-        >
-          <ArrowLeft size={16} className="transition group-hover:-translate-x-1" />
-          Back to Dashboard
-        </Link>
+      {loading && <Loader tone="dark">Loading customer orders...</Loader>}
+      {error && <ErrorState tone="dark" message={error} onRetry={reload} />}
 
-        {/* HEADER */}
-        <div className="mb-8 border-b border-white/[0.08] pb-6 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-          <div>
-            <span className="text-xs font-semibold uppercase tracking-[0.25em] text-[#d4af37]">
-              Customer Orders
-            </span>
-            <h1 className="mt-1 font-serif text-3xl md:text-4xl text-[#f5efe8]">
-              Manage Workshop Orders
-            </h1>
-          </div>
+      {data && orders.length === 0 && (
+        <EmptyState icon={ShoppingBag} tone="dark" title="No orders yet">
+          When buyers order your handcrafted creations, they will appear here with shipping details and status
+          controls.
+        </EmptyState>
+      )}
 
-          <p className="text-xs text-[#8d8177]">
-            {orders.length} {orders.length === 1 ? "order received" : "orders received"}
-          </p>
-        </div>
-
-        {/* LOADING */}
-        {loading && (
-          <div className="flex min-h-[300px] flex-col items-center justify-center">
-            <div className="h-8 w-8 animate-spin rounded-full border-2 border-[#d4af37]/20 border-t-[#d4af37]" />
-            <p className="mt-4 text-xs text-[#8d8177]">Loading customer orders...</p>
-          </div>
-        )}
-
-        {/* ERROR */}
-        {error && (
-          <div className="rounded-2xl border border-red-500/20 bg-red-500/10 p-6 text-center">
-            <p className="text-sm text-red-300">{error}</p>
-            <button
-              onClick={fetchOrders}
-              className="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-[#d4af37] px-4 py-2 text-xs font-semibold text-[#17120f]"
-            >
-              <RefreshCw size={13} /> Retry
-            </button>
-          </div>
-        )}
-
-        {/* EMPTY */}
-        {!loading && !error && orders.length === 0 && (
-          <div className="rounded-3xl border border-dashed border-white/[0.08] bg-white/[0.02] px-5 py-24 text-center">
-            <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-[#d4af37]/10 text-[#d4af37]">
-              <ShoppingBag size={28} />
-            </div>
-            <h3 className="mt-6 font-serif text-2xl text-[#f5efe8]">
-              No orders yet
-            </h3>
-            <p className="mx-auto mt-2 max-w-md text-sm text-[#8d8177]">
-              When buyers order your handcrafted creations, they will appear here with shipping destinations and status controls.
-            </p>
-          </div>
-        )}
-
-        {/* ORDERS LIST */}
-        {!loading && !error && orders.length > 0 && (
-          <div className="space-y-6">
-            {orders.map((order) => {
-              const statusInfo = statusConfig[order.status] || statusConfig.pending;
-              const formattedDate = new Date(order.createdAt).toLocaleDateString("en-IN", {
-                year: "numeric",
-                month: "short",
-                day: "numeric"
-              });
-
-              // Filter items that belong to this artisan
-              const myItems = order.items.filter(
-                (item) => item.artisan?._id === user?._id || item.artisan === user?._id
-              );
-
-              const artisanOrderTotal = myItems.reduce((acc, i) => acc + i.price * i.quantity, 0);
-
+      {orders.length > 0 && (
+        <>
+          <div role="group" aria-label="Filter by status" className="mb-6 flex flex-wrap gap-2">
+            {["all", ...Object.keys(ORDER_STATUSES)].map((status) => {
+              const count = status === "all" ? orders.length : orders.filter((o) => o.status === status).length;
               return (
-                <div
-                  key={order._id}
-                  className="rounded-3xl border border-white/[0.08] bg-[#211b17] p-6 md:p-8 shadow-xl"
+                <button
+                  key={status}
+                  onClick={() => setFilter(status)}
+                  aria-pressed={filter === status}
+                  className={`rounded-full border px-4 py-2 text-xs font-medium transition ${
+                    filter === status
+                      ? "border-gold/50 bg-gold/10 text-gold-light"
+                      : "border-white/[0.08] text-ash hover:border-white/20 hover:text-cream"
+                  }`}
                 >
-                  {/* TOP HEADER */}
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-white/[0.06] pb-5">
-                    <div>
-                      <div className="flex items-center gap-3">
-                        <span className="font-mono text-xs font-semibold text-[#f5efe8]">
-                          Order #{order._id.slice(-8).toUpperCase()}
-                        </span>
-                        <span
-                          className={`rounded-full border px-3 py-0.5 text-[10px] font-bold uppercase tracking-wider ${statusInfo.bg} ${statusInfo.text} ${statusInfo.border}`}
-                        >
-                          {statusInfo.label}
-                        </span>
-                      </div>
-                      <p className="mt-1 text-xs text-[#8d8177] flex items-center gap-1">
-                        <Clock size={12} /> Received on {formattedDate}
-                      </p>
-                    </div>
-
-                    {/* STATUS UPDATE DROPDOWN */}
-                    <div className="flex items-center gap-3">
-                      <span className="text-xs text-[#8d8177]">Update Status:</span>
-                      <select
-                        value={order.status}
-                        disabled={updatingId === order._id}
-                        onChange={(e) => handleStatusChange(order._id, e.target.value)}
-                        className="rounded-xl border border-white/[0.1] bg-[#1a1411] px-3 py-2 text-xs font-semibold text-[#f5efe8] outline-none focus:border-[#d4af37]"
-                      >
-                        {statusList.map((st) => (
-                          <option key={st} value={st}>
-                            {statusConfig[st]?.label || st}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                  </div>
-
-                  {/* ITEMS LIST */}
-                  <div className="py-5 divide-y divide-white/[0.06]">
-                    {myItems.map((item, idx) => (
-                      <div key={idx} className="flex items-center justify-between gap-4 py-3 first:pt-0 last:pb-0">
-                        <div className="flex items-center gap-4 min-w-0">
-                          <div className="h-16 w-16 shrink-0 overflow-hidden rounded-xl bg-[#2a211a] border border-white/[0.08]">
-                            {item.image ? (
-                              <img src={item.image} alt={item.title} className="h-full w-full object-cover" />
-                            ) : (
-                              <div className="flex h-full items-center justify-center text-xs text-[#8d8177]">
-                                Item
-                              </div>
-                            )}
-                          </div>
-
-                          <div className="min-w-0">
-                            <h4 className="font-serif text-base text-[#f5efe8] truncate">{item.title}</h4>
-                            <p className="text-xs text-[#8d8177]">
-                              Qty: <strong className="text-[#f5efe8]">{item.quantity}</strong> • ₹{item.price?.toLocaleString("en-IN")} each
-                            </p>
-                          </div>
-                        </div>
-
-                        <p className="font-serif text-base font-semibold text-[#d4af37] shrink-0">
-                          ₹{(item.price * item.quantity).toLocaleString("en-IN")}
-                        </p>
-                      </div>
-                    ))}
-                  </div>
-
-                  {/* FOOTER: SHIPPING INFO & REVENUE */}
-                  <div className="border-t border-white/[0.06] pt-4 flex flex-col sm:flex-row sm:items-center justify-between text-xs text-[#8d8177] gap-3">
-                    {order.shippingAddress && (
-                      <div className="flex items-center gap-1.5">
-                        <MapPin size={14} className="text-[#d4af37]" />
-                        <span>
-                          Ship To: <strong className="text-[#f5efe8]">{order.shippingAddress.city}, {order.shippingAddress.state}</strong> ({order.shippingAddress.pincode})
-                        </span>
-                      </div>
-                    )}
-
-                    <div className="text-right">
-                      <span>Artisan Revenue: </span>
-                      <strong className="font-serif text-base text-[#f5efe8]">
-                        ₹{artisanOrderTotal.toLocaleString("en-IN")}
-                      </strong>
-                    </div>
-                  </div>
-                </div>
+                  {ORDER_STATUSES[status]?.label || "All"} ({count})
+                </button>
               );
             })}
           </div>
-        )}
-      </main>
-    </div>
+
+          <div className="space-y-6">
+            {visible.length === 0 && (
+              <p className="py-16 text-center text-sm text-ash">
+                No {ORDER_STATUSES[filter].label.toLowerCase()} orders.
+              </p>
+            )}
+            {visible.map((order) => (
+              <OrderCard
+                key={order._id}
+                order={order}
+                // An order can include other artisans' pieces; show only this artisan's
+                items={order.items.filter((item) => (item.artisan?._id ?? item.artisan) === user._id)}
+                updating={updatingId === order._id}
+                onStatusChange={handleStatusChange}
+              />
+            ))}
+          </div>
+        </>
+      )}
+
+      <ConfirmDialog
+        open={Boolean(cancelling)}
+        title="Cancel this order?"
+        confirmLabel="Cancel Order"
+        busy={Boolean(updatingId)}
+        onConfirm={() => updateStatus(cancelling, "cancelled")}
+        onClose={() => setCancelling(null)}
+      >
+        The buyer will see order {shortOrderId(cancelling?._id)} as cancelled, and the pieces go back on sale. This cannot be undone.
+      </ConfirmDialog>
+    </Page>
   );
 };
 

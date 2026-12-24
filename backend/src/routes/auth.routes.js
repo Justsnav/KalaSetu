@@ -10,12 +10,13 @@ const {
   getArtisanById
 } = require('../controllers/auth.controller');
 const protect = require('../middleware/auth.middleware');
+const { loginLimiter, signupLimiter } = require('../middleware/rateLimit');
 
-router.post("/signup", signup);
-router.post("/login", signin);
+router.post("/signup", signupLimiter, signup);
+router.post("/login", loginLimiter, signin);
 router.get("/me", protect, getMe);
 router.patch("/profile", protect, updateProfile);
-router.patch("/change-password", protect, changePassword);
+router.patch("/change-password", protect, loginLimiter, changePassword);
 router.get("/artisans", getArtisans);
 router.get("/artisans/:id", getArtisanById);
 

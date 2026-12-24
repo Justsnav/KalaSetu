@@ -1,378 +1,196 @@
-import { useState } from "react";
-import { Link, useNavigate, useLocation } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { Link, NavLink, useLocation } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { useCart } from "../context/CartContext";
-import {
-  ShoppingBag,
-  User,
-  Menu,
-  X,
-  Package,
-  Plus,
-  BookOpen,
-  LogOut,
-  LayoutDashboard,
-  Compass,
-  ClipboardList
-} from "lucide-react";
+import { useLogout } from "../hooks/useLogout";
+import Logo from "./Logo";
+import { LogOut, ShoppingBag, User } from "lucide-react";
+
+const ARTISAN_LINKS = [
+  { to: "/artisan/dashboard", label: "Dashboard", note: "your studio" },
+  { to: "/add-product", label: "Add Product", note: "something new" },
+  { to: "/artisan/orders", label: "Orders", note: "on their way" },
+  { to: "/stories", label: "Stories", note: "fellow makers" },
+  { to: "/marketplace", label: "Marketplace", note: "look around" },
+];
+
+const GUEST_LINKS = [
+  { to: "/marketplace", label: "Explore", note: "the marketplace" },
+  { to: "/stories", label: "Stories", note: "meet the makers" },
+];
+
+const BUYER_LINKS = [...GUEST_LINKS, { to: "/orders", label: "My Orders", note: "on their way" }];
 
 const Navbar = () => {
-  const { user, logout } = useAuth();
+  const { user, loading } = useAuth();
   const { totalItems } = useCart();
-  const navigate = useNavigate();
-  const location = useLocation();
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const logout = useLogout();
+  const { pathname } = useLocation();
 
-  const handleLogout = () => {
-    logout();
-    navigate("/");
-    setMobileMenuOpen(false);
-  };
+  // Remember which page the menu was opened on, so navigating closes it
+  const [menuPath, setMenuPath] = useState(null);
+  const menuOpen = menuPath === pathname;
+  const closeMenu = () => setMenuPath(null);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onKeyDown = (e) => e.key === "Escape" && setMenuPath(null);
+    window.addEventListener("keydown", onKeyDown);
+    document.body.style.overflow = "hidden";
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      document.body.style.overflow = "";
+    };
+  }, [menuOpen]);
 
   const isArtisan = user?.role === "artisan";
-  const isActive = (path) => location.pathname === path;
+  const links = isArtisan ? ARTISAN_LINKS : user ? BUYER_LINKS : GUEST_LINKS;
+  const menuLinks = [
+    ...(isArtisan ? [] : [{ to: "/", label: "Home", note: "start here" }]),
+    ...links,
+    ...(user ? [{ to: "/profile", label: "Profile", note: "that's you" }] : []),
+  ];
+  // Artisans rarely shop, so their cart only appears once it holds something
+  const showCart = !isArtisan || totalItems > 0;
+
+  const handleLogout = () => {
+    closeMenu();
+    logout();
+  };
 
   return (
-    <header className="sticky top-0 z-40 w-full border-b border-white/[0.08] bg-[#17120f]/95 backdrop-blur-xl transition-all">
-      <div className="mx-auto flex h-[76px] max-w-[1400px] items-center justify-between px-5 md:px-8">
-        
+    <header className="sticky top-0 z-40 w-full bg-(--bar) text-(--bar-text) transition-colors duration-300">
+      <div className="mx-auto grid h-[76px] max-w-[1600px] grid-cols-[1fr_auto_1fr] items-center gap-3 px-4 md:px-8">
+        <div className="flex items-center gap-8">
+          {/* MENU TOGGLE: three uneven strokes that cross into an X */}
+          <button
+            onClick={() => setMenuPath(menuOpen ? null : pathname)}
+            aria-expanded={menuOpen}
+            aria-controls="site-menu"
+            aria-label={menuOpen ? "Close menu" : "Open menu"}
+            className="group -ml-2 flex h-11 w-12 shrink-0 flex-col justify-center gap-[7px] px-2"
+          >
+            {["w-8", "w-5 group-hover:w-8", "w-6 group-hover:w-8"].map((width, index) => (
+              <span
+                key={width}
+                className={`h-[2.5px] origin-center rounded-full bg-current transition-all duration-300 ${
+                  menuOpen ? ["w-8 translate-y-[9.5px] rotate-45", "w-0 opacity-0", "w-8 -translate-y-[9.5px] -rotate-45"][index] : width
+                }`}
+              />
+            ))}
+          </button>
+
+          {/* DESKTOP LINKS */}
+          <nav aria-label="Main" className="hidden items-center gap-7 font-mono text-[13px] uppercase xl:flex">
+            {links.slice(0, 3).map(({ to, label }) => (
+              <NavLink
+                key={to}
+                to={to}
+                className={({ isActive }) =>
+                  `whitespace-nowrap underline decoration-2 underline-offset-8 transition ${
+                    isActive ? "decoration-current" : "decoration-transparent hover:decoration-current"
+                  }`
+                }
+              >
+                {label}
+              </NavLink>
+            ))}
+          </nav>
+        </div>
+
         {/* LOGO */}
-        <Link
-          to={isArtisan ? "/artisan/dashboard" : "/"}
-          className="flex items-center gap-2 font-serif text-2xl tracking-tight text-[#f5efe8] transition hover:opacity-90 md:text-3xl"
-        >
-          <span>Kala</span>
-          <span className="text-[#d4af37]">Setu</span>
+        <Link to={isArtisan ? "/artisan/dashboard" : "/"} className="relative transition hover:-rotate-2">
+          <Logo className="text-4xl md:text-[42px]" />
           {isArtisan && (
-            <span className="ml-2 rounded-full border border-[#d4af37]/30 bg-[#d4af37]/10 px-2.5 py-0.5 text-[10px] font-sans uppercase tracking-widest text-[#e7c85c]">
-              Artisan
+            <span className="absolute -bottom-2 -right-7 hidden -rotate-6 font-brush text-lg text-(--bar-accent) sm:block">
+              studio
             </span>
           )}
         </Link>
 
-        {/* DESKTOP NAV LINKS */}
-        <nav className="hidden items-center gap-8 text-sm md:flex">
-          {isArtisan ? (
-            <>
-              <Link
-                to="/artisan/dashboard"
-                className={`flex items-center gap-1.5 transition ${
-                  isActive("/artisan/dashboard")
-                    ? "text-[#d4af37] font-medium"
-                    : "text-[#a69b91] hover:text-[#f5efe8]"
-                }`}
-              >
-                <LayoutDashboard size={16} />
-                <span>Dashboard</span>
-              </Link>
-
-              <Link
-                to="/add-product"
-                className={`flex items-center gap-1.5 transition ${
-                  isActive("/add-product")
-                    ? "text-[#d4af37] font-medium"
-                    : "text-[#a69b91] hover:text-[#f5efe8]"
-                }`}
-              >
-                <Plus size={16} />
-                <span>Add Product</span>
-              </Link>
-
-              <Link
-                to="/artisan/orders"
-                className={`flex items-center gap-1.5 transition ${
-                  isActive("/artisan/orders")
-                    ? "text-[#d4af37] font-medium"
-                    : "text-[#a69b91] hover:text-[#f5efe8]"
-                }`}
-              >
-                <ClipboardList size={16} />
-                <span>Orders</span>
-              </Link>
-
-              <Link
-                to="/stories"
-                className={`flex items-center gap-1.5 transition ${
-                  isActive("/stories")
-                    ? "text-[#d4af37] font-medium"
-                    : "text-[#a69b91] hover:text-[#f5efe8]"
-                }`}
-              >
-                <BookOpen size={16} />
-                <span>Stories</span>
-              </Link>
-
-              <Link
-                to="/marketplace"
-                className={`flex items-center gap-1.5 transition ${
-                  isActive("/marketplace")
-                    ? "text-[#d4af37] font-medium"
-                    : "text-[#a69b91] hover:text-[#f5efe8]"
-                }`}
-              >
-                <Compass size={16} />
-                <span>Marketplace</span>
-              </Link>
-            </>
-          ) : (
-            <>
-              <Link
-                to="/marketplace"
-                className={`transition ${
-                  isActive("/marketplace")
-                    ? "text-[#d4af37] font-medium"
-                    : "text-[#a69b91] hover:text-[#f5efe8]"
-                }`}
-              >
-                Explore
-              </Link>
-
-              <Link
-                to="/stories"
-                className={`transition ${
-                  isActive("/stories")
-                    ? "text-[#d4af37] font-medium"
-                    : "text-[#a69b91] hover:text-[#f5efe8]"
-                }`}
-              >
-                Stories
-              </Link>
-
-              {user && (
+        <div className="flex items-center justify-end gap-2 md:gap-3">
+          {/* ACCOUNT (hidden until we know who is signed in, to avoid a flash) */}
+          {!loading && (
+            <div className="hidden items-center gap-3 font-mono text-[13px] uppercase xl:flex">
+              {user ? (
+                <>
+                  <NavLink
+                    to="/profile"
+                    className="flex h-11 items-center gap-2 rounded-full border-[1.5px] border-current/30 px-4 transition hover:border-current aria-[current=page]:border-current"
+                  >
+                    <User size={16} />
+                    <span className="max-w-[110px] truncate">{user.name}</span>
+                  </NavLink>
+                  <button
+                    onClick={handleLogout}
+                    title="Logout"
+                    aria-label="Logout"
+                    className="flex h-11 w-11 items-center justify-center rounded-full border-[1.5px] border-current/30 transition hover:border-current"
+                  >
+                    <LogOut size={15} />
+                  </button>
+                </>
+              ) : (
                 <Link
-                  to="/orders"
-                  className={`transition ${
-                    isActive("/orders")
-                      ? "text-[#d4af37] font-medium"
-                      : "text-[#a69b91] hover:text-[#f5efe8]"
-                  }`}
+                  to="/auth"
+                  state={{ mode: "login" }}
+                  className="underline decoration-transparent decoration-2 underline-offset-8 transition hover:decoration-current"
                 >
-                  My Orders
+                  Login / Join
                 </Link>
               )}
-            </>
-          )}
-        </nav>
-
-        {/* DESKTOP RIGHT ACTIONS */}
-        <div className="hidden items-center gap-4 md:flex">
-          {!isArtisan && (
-            <Link
-              to="/cart"
-              className="relative flex items-center gap-2 rounded-full border border-white/[0.08] bg-white/[0.03] px-4 py-2 text-sm text-[#f5efe8] transition hover:border-[#d4af37]/40 hover:bg-white/[0.06]"
-            >
-              <ShoppingBag size={17} className="text-[#d4af37]" />
-              <span>Cart</span>
-              {totalItems > 0 && (
-                <span className="flex h-5 w-5 items-center justify-center rounded-full bg-[#d4af37] text-[11px] font-bold text-[#17120f]">
-                  {totalItems}
-                </span>
-              )}
-            </Link>
-          )}
-
-          {user ? (
-            <div className="flex items-center gap-3">
-              <Link
-                to="/profile"
-                className={`flex items-center gap-2 rounded-full border border-white/[0.08] bg-white/[0.03] px-4 py-2 text-sm text-[#f5efe8] transition hover:border-[#d4af37]/40 ${
-                  isActive("/profile") ? "border-[#d4af37]/50 bg-[#d4af37]/10" : ""
-                }`}
-              >
-                <User size={16} className="text-[#d4af37]" />
-                <span className="max-w-[120px] truncate">{user.name}</span>
-              </Link>
-
-              <button
-                onClick={handleLogout}
-                title="Logout"
-                className="flex h-9 w-9 items-center justify-center rounded-full border border-white/[0.08] text-[#8d8177] transition hover:border-red-500/30 hover:bg-red-500/10 hover:text-red-300"
-              >
-                <LogOut size={15} />
-              </button>
             </div>
-          ) : (
-            <Link
-              to="/auth"
-              className="rounded-lg bg-[#d4af37] px-6 py-2.5 text-sm font-semibold text-[#17120f] shadow-md transition duration-200 hover:bg-[#e7c85c]"
-            >
-              Login / Join
-            </Link>
           )}
-        </div>
 
-        {/* MOBILE MENU TOGGLE */}
-        <div className="flex items-center gap-3 md:hidden">
-          {!isArtisan && (
+          {/* CART */}
+          {showCart && (
             <Link
               to="/cart"
-              className="relative flex h-10 w-10 items-center justify-center rounded-full border border-white/[0.08] bg-white/[0.03] text-[#f5efe8]"
+              aria-label={`Cart, ${totalItems} ${totalItems === 1 ? "item" : "items"}`}
+              className="flex h-11 min-w-11 items-center justify-center gap-2 rounded-full bg-(--bar-text) px-3.5 font-mono text-[13px] text-(--bar) transition hover:opacity-85"
             >
-              <ShoppingBag size={18} className="text-[#d4af37]" />
-              {totalItems > 0 && (
-                <span className="absolute -right-1 -top-1 flex h-4 w-4 items-center justify-center rounded-full bg-[#d4af37] text-[10px] font-bold text-[#17120f]">
-                  {totalItems}
-                </span>
-              )}
+              <ShoppingBag size={17} />
+              {totalItems > 0 && <span>{totalItems}</span>}
             </Link>
           )}
-
-          <button
-            onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-            className="flex h-10 w-10 items-center justify-center rounded-lg border border-white/[0.08] text-[#f5efe8]"
-          >
-            {mobileMenuOpen ? <X size={20} /> : <Menu size={20} />}
-          </button>
         </div>
       </div>
 
-      {/* MOBILE DRAWER */}
-      {mobileMenuOpen && (
-        <div className="border-b border-white/[0.08] bg-[#1c1713] px-5 py-6 md:hidden">
-          <nav className="flex flex-col space-y-4 text-sm">
-            {isArtisan ? (
-              <>
-                <Link
-                  to="/artisan/dashboard"
-                  onClick={() => setMobileMenuOpen(false)}
-                  className="flex items-center gap-3 py-2 text-[#f5efe8]"
+      {/* FULL-SCREEN MENU */}
+      {menuOpen && (
+        <nav
+          id="site-menu"
+          aria-label="Menu"
+          className="absolute inset-x-0 top-full flex h-[calc(100dvh-76px)] animate-menu-in flex-col justify-between gap-8 overflow-y-auto bg-(--bar) px-5 pb-8 pt-4 md:px-10"
+        >
+          <ul>
+            {menuLinks.map(({ to, label, note }) => (
+              <li key={to}>
+                <NavLink
+                  to={to}
+                  onClick={closeMenu}
+                  className="group flex w-fit items-baseline gap-4 font-display text-[clamp(2.6rem,min(9.5vw,10.5dvh),6.5rem)] leading-[1.12] transition-transform duration-300 hover:translate-x-3 aria-[current=page]:text-(--bar-accent)"
                 >
-                  <LayoutDashboard size={18} className="text-[#d4af37]" />
-                  <span>Dashboard</span>
-                </Link>
+                  {label}
+                  <span className="hidden -rotate-6 font-brush text-3xl opacity-0 transition group-hover:opacity-100 md:inline">
+                    {note}
+                  </span>
+                </NavLink>
+              </li>
+            ))}
+          </ul>
 
-                <Link
-                  to="/add-product"
-                  onClick={() => setMobileMenuOpen(false)}
-                  className="flex items-center gap-3 py-2 text-[#f5efe8]"
-                >
-                  <Plus size={18} className="text-[#d4af37]" />
-                  <span>Add Product</span>
-                </Link>
-
-                <Link
-                  to="/artisan/orders"
-                  onClick={() => setMobileMenuOpen(false)}
-                  className="flex items-center gap-3 py-2 text-[#f5efe8]"
-                >
-                  <ClipboardList size={18} className="text-[#d4af37]" />
-                  <span>Orders</span>
-                </Link>
-
-                <Link
-                  to="/stories"
-                  onClick={() => setMobileMenuOpen(false)}
-                  className="flex items-center gap-3 py-2 text-[#f5efe8]"
-                >
-                  <BookOpen size={18} className="text-[#d4af37]" />
-                  <span>Artisan Stories</span>
-                </Link>
-
-                <Link
-                  to="/marketplace"
-                  onClick={() => setMobileMenuOpen(false)}
-                  className="flex items-center gap-3 py-2 text-[#f5efe8]"
-                >
-                  <Compass size={18} className="text-[#d4af37]" />
-                  <span>Marketplace</span>
-                </Link>
-
-                <Link
-                  to="/profile"
-                  onClick={() => setMobileMenuOpen(false)}
-                  className="flex items-center gap-3 py-2 text-[#f5efe8]"
-                >
-                  <User size={18} className="text-[#d4af37]" />
-                  <span>Profile & Settings</span>
-                </Link>
-
-                <button
-                  onClick={handleLogout}
-                  className="flex items-center gap-3 py-2 text-left text-red-400"
-                >
-                  <LogOut size={18} />
-                  <span>Logout</span>
-                </button>
-              </>
+          {!loading &&
+            (user ? (
+              <button onClick={handleLogout} className="btn w-full border-[1.5px] border-current sm:w-fit">
+                <LogOut size={16} /> Logout
+              </button>
             ) : (
-              <>
-                <Link
-                  to="/marketplace"
-                  onClick={() => setMobileMenuOpen(false)}
-                  className="flex items-center gap-3 py-2 text-[#f5efe8]"
-                >
-                  <Compass size={18} className="text-[#d4af37]" />
-                  <span>Explore Marketplace</span>
-                </Link>
-
-                <Link
-                  to="/stories"
-                  onClick={() => setMobileMenuOpen(false)}
-                  className="flex items-center gap-3 py-2 text-[#f5efe8]"
-                >
-                  <BookOpen size={18} className="text-[#d4af37]" />
-                  <span>Artisan Stories</span>
-                </Link>
-
-                {user && (
-                  <Link
-                    to="/orders"
-                    onClick={() => setMobileMenuOpen(false)}
-                    className="flex items-center gap-3 py-2 text-[#f5efe8]"
-                  >
-                    <Package size={18} className="text-[#d4af37]" />
-                    <span>My Orders</span>
-                  </Link>
-                )}
-
-                <Link
-                  to="/cart"
-                  onClick={() => setMobileMenuOpen(false)}
-                  className="flex items-center justify-between py-2 text-[#f5efe8]"
-                >
-                  <div className="flex items-center gap-3">
-                    <ShoppingBag size={18} className="text-[#d4af37]" />
-                    <span>Cart</span>
-                  </div>
-                  {totalItems > 0 && (
-                    <span className="rounded-full bg-[#d4af37] px-2 py-0.5 text-xs font-bold text-[#17120f]">
-                      {totalItems}
-                    </span>
-                  )}
-                </Link>
-
-                {user ? (
-                  <>
-                    <Link
-                      to="/profile"
-                      onClick={() => setMobileMenuOpen(false)}
-                      className="flex items-center gap-3 py-2 text-[#f5efe8]"
-                    >
-                      <User size={18} className="text-[#d4af37]" />
-                      <span>Profile ({user.name})</span>
-                    </Link>
-
-                    <button
-                      onClick={handleLogout}
-                      className="flex items-center gap-3 py-2 text-left text-red-400"
-                    >
-                      <LogOut size={18} />
-                      <span>Logout</span>
-                    </button>
-                  </>
-                ) : (
-                  <Link
-                    to="/auth"
-                    onClick={() => setMobileMenuOpen(false)}
-                    className="mt-2 block rounded-lg bg-[#d4af37] py-3 text-center font-semibold text-[#17120f]"
-                  >
-                    Login / Join KalaSetu
-                  </Link>
-                )}
-              </>
-            )}
-          </nav>
-        </div>
+              <Link to="/auth" state={{ mode: "login" }} className="btn w-full bg-(--bar-text) text-(--bar) sm:w-fit">
+                Login / Join KalaSetu
+              </Link>
+            ))}
+        </nav>
       )}
     </header>
   );

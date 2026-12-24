@@ -3,6 +3,9 @@ const user = require('../models/user');
 const Product = require('../models/product');
 const generateToken = require('../utils/generateToken');
 
+// What anyone may see of an artisan: never their email, phone or address
+const PUBLIC_FIELDS = 'name role profileImage location craft artForm bio story experience createdAt';
+
 // Signup route
 const signup = asyncHandler(async (req, res) => {
   const { name, email, password, role } = req.body;
@@ -33,6 +36,12 @@ const signup = asyncHandler(async (req, res) => {
 // Signin route
 const signin = asyncHandler(async (req, res) => {
   const { email, password } = req.body;
+
+  if (typeof email !== 'string' || typeof password !== 'string') {
+    return res.status(400).json({
+      message: 'Please provide your email and password.'
+    });
+  }
 
   const existingUser = await user.findOne({ email }).select('+password');
   if (!existingUser) {
@@ -140,7 +149,7 @@ const changePassword = asyncHandler(async (req, res) => {
 
 // Get all artisans for Stories page
 const getArtisans = asyncHandler(async (req, res) => {
-  const artisans = await user.find({ role: 'artisan' }).select('-password');
+  const artisans = await user.find({ role: 'artisan' }).select(PUBLIC_FIELDS);
   res.json({
     artisans
   });
@@ -149,7 +158,7 @@ const getArtisans = asyncHandler(async (req, res) => {
 // Get single artisan profile and their products
 const getArtisanById = asyncHandler(async (req, res) => {
   const { id } = req.params;
-  const artisan = await user.findOne({ _id: id, role: 'artisan' }).select('-password');
+  const artisan = await user.findOne({ _id: id, role: 'artisan' }).select(PUBLIC_FIELDS);
   if (!artisan) {
     return res.status(404).json({
       message: 'Artisan not found'

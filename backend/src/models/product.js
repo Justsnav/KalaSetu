@@ -13,6 +13,7 @@ const productSchema = new mongoose.Schema({
     description : String,
     price :{
         type : Number,
+        min : 0,
         required : true
     },
     category: {
@@ -31,7 +32,10 @@ const productSchema = new mongoose.Schema({
         depth : String,
         unit : String
     },
-    stock : Number,
+    stock : {
+        type : Number,
+        min : 0
+    },
     story : String,
     model3D : {
         enabled : Boolean,

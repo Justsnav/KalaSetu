@@ -1,14 +1,224 @@
 @import "tailwindcss";
+
+/* Self-hosted, all under the SIL Open Font License. League Gothic is very
+   narrow, so it is scaled up to sit at the same optical size as the rest. */
+@font-face {
+    font-family: "League Gothic";
+    src: url("./assets/fonts/league-gothic.woff2") format("woff2");
+    font-weight: 400;
+    font-display: swap;
+    size-adjust: 128%;
+}
+@font-face {
+    font-family: "League Gothic";
+    src: url("./assets/fonts/league-gothic-ext.woff2") format("woff2");
+    font-weight: 400;
+    font-display: swap;
+    size-adjust: 128%;
+    unicode-range: U+0100-02BA, U+1E00-1E9F, U+20A0-20C4;
+}
+@font-face {
+    font-family: "Sedgwick Ave Display";
+    src: url("./assets/fonts/sedgwick-ave-display.woff2") format("woff2");
+    font-weight: 400;
+    font-display: swap;
+}
+@font-face {
+    font-family: "DM Mono";
+    src: url("./assets/fonts/dm-mono.woff2") format("woff2");
+    font-weight: 400;
+    font-display: swap;
+}
+@font-face {
+    font-family: "DM Mono";
+    src: url("./assets/fonts/dm-mono-ext.woff2") format("woff2");
+    font-weight: 400;
+    font-display: swap;
+    unicode-range: U+0100-02BA, U+1E00-1E9F, U+20A0-20C4;
+}
+@font-face {
+    font-family: "Hanken Grotesk";
+    src: url("./assets/fonts/hanken-grotesk.woff2") format("woff2");
+    font-weight: 400 700;
+    font-display: swap;
+}
+@font-face {
+    font-family: "Hanken Grotesk";
+    src: url("./assets/fonts/hanken-grotesk-ext.woff2") format("woff2");
+    font-weight: 400 700;
+    font-display: swap;
+    unicode-range: U+0100-02BA, U+1E00-1E9F, U+20A0-20C4;
+}
+
+/* KalaSetu palette: marigold, terracotta, slip and ink. Dark "studio" surfaces
+   use ink/cream/gold, light "marketplace" surfaces use paper/bark/clay. */
+@theme {
+    --font-sans: "Hanken Grotesk", ui-sans-serif, system-ui, sans-serif;
+    --font-mono: "DM Mono", ui-monospace, monospace;
+
+    --color-ink: #17110a;
+    --color-ink-soft: #1d160e;
+    --color-panel: #251c13;
+    --color-panel-deep: #30251a;
+    --color-cream: #f5efe8;
+    --color-sand: #c8bfb6;
+    --color-dust: #a69b91;
+    --color-ash: #8d8177;
+    --color-gold: #eba91f;
+    --color-gold-light: #f8c653;
+
+    --color-paper: #fcf9ef;
+    --color-linen: #f1e6d0;
+    --color-line: #e4d8c0;
+    --color-line-soft: #efe6d3;
+    --color-bark: #251a10;
+    --color-bark-deep: #17110a;
+    --color-stone: #6a5c4c;
+    --color-clay: #ad4a22;
+    --color-clay-dark: #8a3615;
+
+    --color-terracotta: #d0632f;
+    --color-slip: #e5d4b3;
+
+    --animate-toast-in: toast-in 0.25s ease-out;
+    --animate-page-in: page-in 0.35s ease-out;
+
+    --animate-menu-in: menu-in 0.4s cubic-bezier(0.7, 0, 0.2, 1);
+
+    @keyframes menu-in {
+        from { clip-path: inset(0 0 100% 0); }
+        to { clip-path: inset(0); }
+    }
+    @keyframes toast-in {
+        from { opacity: 0; transform: translateY(12px); }
+    }
+    @keyframes page-in {
+        from { opacity: 0; }
+    }
+}
+
+/* The three voices: poster headlines, brush lettering across them, body text. */
+@utility font-display {
+    font-family: "League Gothic", "Arial Narrow", sans-serif;
+    font-weight: 400;
+    font-synthesis: none;
+    line-height: 1.1;
+    text-transform: uppercase;
+}
+
+@utility font-brush {
+    font-family: "Sedgwick Ave Display", "Segoe Print", cursive;
+    font-weight: 400;
+    font-synthesis: none;
+    line-height: 0.95;
+    text-transform: none;
+    letter-spacing: 0;
+}
+
+/* Header colours follow the page: dark pages set data-tone="dark" on <main> */
+:root {
+    --bar: var(--color-paper);
+    --bar-text: var(--color-ink);
+    --bar-accent: var(--color-clay);
+}
+:root:has(main[data-tone="dark"]) {
+    --bar: var(--color-ink);
+    --bar-text: var(--color-cream);
+    --bar-accent: var(--color-gold);
+}
+:root:has(main[data-tone="gold"]) {
+    --bar: var(--color-gold);
+    --bar-accent: var(--color-clay-dark);
+}
+
+@layer base {
+    html {
+        background: var(--color-ink);
+    }
+
+    button:not(:disabled),
+    select:not(:disabled),
+    [role="button"] {
+        cursor: pointer;
+    }
+
+    ::selection {
+        background: var(--color-clay);
+        color: white;
+    }
+
+    :focus-visible {
+        outline: 2px solid var(--color-gold);
+        outline-offset: 3px;
+    }
+
+    .tone-light :focus-visible {
+        outline-color: var(--color-clay);
+    }
+}
+
 @layer components {
-    .input-style {
-        @apply w-full rounded-lg border border-white/[0.08] bg-white/[0.04] px-4 py-3.5 text-sm text-[#f5efe8] outline-none placeholder:text-[#625950] transition focus:border-[#d4af37]/50 focus:bg-white/[0.06];
+    .btn {
+        @apply inline-flex items-center justify-center gap-2.5 rounded-full px-7 py-4 text-center font-mono text-[13px] uppercase leading-tight transition duration-200 disabled:cursor-not-allowed disabled:opacity-50;
+    }
+    .btn-gold {
+        @apply bg-gold text-ink hover:bg-gold-light;
+    }
+    .btn-ink {
+        @apply bg-ink text-gold hover:bg-clay-dark hover:text-white;
+    }
+    .btn-ghost-dark {
+        @apply border-[1.5px] border-cream/35 text-cream hover:border-gold hover:text-gold;
+    }
+    .btn-ghost-light {
+        @apply border-[1.5px] border-ink text-ink hover:bg-ink hover:text-gold;
+    }
+    .btn-danger {
+        @apply bg-red-700 text-white hover:bg-red-600;
     }
 
-    .select-style {
-        @apply w-full appearance-none rounded-lg border border-white/[0.08] bg-[#211b16] px-4 py-3.5 text-sm text-[#f5efe8] outline-none transition focus:border-[#d4af37]/50;
+    .icon-btn {
+        @apply flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-white/15 text-dust transition hover:border-gold hover:text-gold;
     }
 
-    .textarea-style {
-        @apply w-full resize-none rounded-lg border border-white/[0.08] bg-white/[0.04] px-4 py-3.5 text-sm leading-6 text-[#f5efe8] outline-none placeholder:text-[#625950] transition focus:border-[#d4af37]/50 focus:bg-white/[0.06];
+    .field-dark {
+        @apply w-full rounded-2xl border border-white/20 bg-transparent px-5 py-3.5 text-sm text-cream outline-none transition placeholder:text-ash focus:border-gold focus:ring-2 focus:ring-gold/20;
+    }
+    .field-dark option {
+        @apply bg-panel text-cream;
+    }
+    .field-light {
+        @apply w-full rounded-2xl border border-ink/30 bg-white px-5 py-3.5 text-sm text-bark outline-none transition placeholder:text-stone/80 focus:border-clay focus:ring-2 focus:ring-clay/20;
+    }
+
+    .panel-dark {
+        @apply rounded-[28px] border border-white/15 bg-panel;
+    }
+    .panel-light {
+        @apply rounded-[28px] border-[1.5px] border-ink/80 bg-white;
+    }
+
+    /* Brush-lettered kicker above headings */
+    .eyebrow {
+        @apply font-brush text-xl md:text-2xl;
+    }
+
+    /* Words filled with a block print */
+    .print-text {
+        @apply bg-clip-text text-transparent;
+        background-size: 0.62em;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    *,
+    ::before,
+    ::after {
+        animation-duration: 0.01ms !important;
+        transition-duration: 0.01ms !important;
+    }
+    /* Spinners still need to read as "working" */
+    .animate-spin {
+        animation-duration: 2s !important;
     }
 }

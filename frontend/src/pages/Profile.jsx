@@ -1,545 +1,263 @@
 import { useState } from "react";
-import { useNavigate } from "react-router-dom";
-import {
-  User,
-  Lock,
-  MapPin,
-  Sparkles,
-  Award,
-  BookOpen,
-  Save,
-  CheckCircle,
-  AlertCircle,
-  LogOut,
-  Phone,
-  Home
-} from "lucide-react";
-import Navbar from "../components/Navbar";
+import { User, Lock, Save, LogOut } from "lucide-react";
+import Page from "../components/Page";
+import SafeImage from "../components/SafeImage";
+import { Field, PasswordField } from "../components/Field";
+import { Alert, Spinner } from "../components/Feedback";
 import { useAuth } from "../context/AuthContext";
+import { useToast } from "../context/ToastContext";
+import { useLogout } from "../hooks/useLogout";
+import { getErrorMessage } from "../lib/format";
 import api from "../api/axios";
 
-const Profile = () => {
-  const { user, updateUser, logout } = useAuth();
-  const navigate = useNavigate();
+const EMPTY_PASSWORDS = { currentPassword: "", newPassword: "", confirmPassword: "" };
 
-  const [activeTab, setActiveTab] = useState("profile"); // 'profile' | 'security'
+/** Form state plus the submit / saving / error handling both tabs need. */
+const useSettingsForm = (initialValues, save, errorMessage) => {
+  const [values, setValues] = useState(initialValues);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
 
-  // Profile Form State
-  const [profileData, setProfileData] = useState({
-    name: user?.name || "",
-    profileImage: user?.profileImage || "",
-    location: user?.location || "",
-    craft: user?.craft || "",
-    artForm: user?.artForm || "",
-    bio: user?.bio || "",
-    story: user?.story || "",
-    experience: user?.experience || "",
-    phone: user?.phone || "",
-    street: user?.address?.street || "",
-    city: user?.address?.city || "",
-    state: user?.address?.state || "",
-    pincode: user?.address?.pincode || ""
+  const bind = (name) => ({
+    name,
+    value: values[name],
+    onChange: (e) => {
+      setValues((prev) => ({ ...prev, [name]: e.target.value }));
+      setError("");
+    },
   });
 
-  const [profileLoading, setProfileLoading] = useState(false);
-  const [profileSuccess, setProfileSuccess] = useState("");
-  const [profileError, setProfileError] = useState("");
-
-  // Password Form State
-  const [passwordData, setPasswordData] = useState({
-    currentPassword: "",
-    newPassword: "",
-    confirmPassword: ""
-  });
-
-  const [passwordLoading, setPasswordLoading] = useState(false);
-  const [passwordSuccess, setPasswordSuccess] = useState("");
-  const [passwordError, setPasswordError] = useState("");
-
-  const handleProfileChange = (e) => {
-    setProfileData({ ...profileData, [e.target.name]: e.target.value });
-    setProfileSuccess("");
-    setProfileError("");
-  };
-
-  const handlePasswordChange = (e) => {
-    setPasswordData({ ...passwordData, [e.target.name]: e.target.value });
-    setPasswordSuccess("");
-    setPasswordError("");
-  };
-
-  const handleSaveProfile = async (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
-    setProfileLoading(true);
-    setProfileSuccess("");
-    setProfileError("");
-
+    setSaving(true);
+    setError("");
     try {
-      const payload = {
-        name: profileData.name,
-        profileImage: profileData.profileImage,
-        location: profileData.location,
-        craft: profileData.craft,
-        artForm: profileData.artForm,
-        bio: profileData.bio,
-        story: profileData.story,
-        experience: profileData.experience,
-        phone: profileData.phone,
-        address: {
-          street: profileData.street,
-          city: profileData.city,
-          state: profileData.state,
-          pincode: profileData.pincode
-        }
-      };
-
-      const response = await api.patch("/auth/profile", payload);
-      if (response.data?.user) {
-        updateUser(response.data.user);
-      }
-      setProfileSuccess("Profile updated successfully!");
+      await save(values, () => setValues(initialValues));
     } catch (err) {
-      console.error("Profile update error:", err);
-      setProfileError(err.response?.data?.message || "Failed to update profile.");
+      console.error(errorMessage, err);
+      setError(getErrorMessage(err, errorMessage));
     } finally {
-      setProfileLoading(false);
+      setSaving(false);
     }
   };
 
-  const handleChangePassword = async (e) => {
-    e.preventDefault();
-    setPasswordLoading(true);
-    setPasswordSuccess("");
-    setPasswordError("");
+  return { values, bind, handleSubmit, saving, error, setError };
+};
 
-    if (passwordData.newPassword !== passwordData.confirmPassword) {
-      setPasswordError("New passwords do not match.");
-      setPasswordLoading(false);
-      return;
-    }
+const ProfileForm = () => {
+  const { user, updateUser } = useAuth();
+  const showToast = useToast();
+  const isArtisan = user.role === "artisan";
 
-    if (passwordData.newPassword.length < 6) {
-      setPasswordError("New password must be at least 6 characters.");
-      setPasswordLoading(false);
-      return;
-    }
-
-    try {
-      await api.patch("/auth/change-password", {
-        currentPassword: passwordData.currentPassword,
-        newPassword: passwordData.newPassword,
-        confirmPassword: passwordData.confirmPassword
-      });
-
-      setPasswordSuccess("Password changed successfully!");
-      setPasswordData({ currentPassword: "", newPassword: "", confirmPassword: "" });
-    } catch (err) {
-      console.error("Change password error:", err);
-      setPasswordError(err.response?.data?.message || "Failed to change password.");
-    } finally {
-      setPasswordLoading(false);
-    }
-  };
-
-  const handleLogout = () => {
-    logout();
-    navigate("/");
-  };
-
-  const isArtisan = user?.role === "artisan";
+  const { bind, handleSubmit, saving, error } = useSettingsForm(
+    {
+      name: user.name || "",
+      profileImage: user.profileImage || "",
+      location: user.location || "",
+      craft: user.craft || "",
+      artForm: user.artForm || "",
+      bio: user.bio || "",
+      story: user.story || "",
+      experience: user.experience || "",
+      phone: user.phone || "",
+      street: user.address?.street || "",
+      city: user.address?.city || "",
+      state: user.address?.state || "",
+      pincode: user.address?.pincode || "",
+    },
+    async ({ street, city, state, pincode, ...profile }) => {
+      const response = await api.patch("/auth/profile", { ...profile, address: { street, city, state, pincode } });
+      if (response.data?.user) updateUser(response.data.user);
+      showToast("Profile updated successfully!");
+    },
+    "Failed to update profile."
+  );
 
   return (
-    <div className="min-h-screen bg-[#17120f] text-[#f5efe8]">
-      <Navbar />
+    <form onSubmit={handleSubmit} className="panel-dark space-y-6 p-6 md:p-10">
+      <h2 className="border-b border-white/[0.06] pb-4 font-display text-4xl">
+        {isArtisan ? "Artisan Story & Details" : "Account Information"}
+      </h2>
 
-      <main className="mx-auto max-w-[1100px] px-5 py-8 md:px-8 lg:py-12">
-        {/* PROFILE HEADER */}
-        <div className="mb-8 flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-white/[0.08] pb-6">
-          <div className="flex items-center gap-4">
-            <div className="h-16 w-16 overflow-hidden rounded-full border-2 border-[#d4af37]/40 bg-[#2a211a] flex items-center justify-center">
-              {profileData.profileImage ? (
-                <img
-                  src={profileData.profileImage}
-                  alt={user?.name}
-                  className="h-full w-full object-cover"
-                />
-              ) : (
-                <User size={30} className="text-[#d4af37]" />
-              )}
-            </div>
+      <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
+        <Field {...bind("name")} label="Full Name" required autoComplete="name" />
+        <Field
+          {...bind("profileImage")}
+          label="Profile Image URL"
+          type="url"
+          placeholder="https://images.unsplash.com/..."
+        />
+      </div>
 
-            <div>
-              <div className="flex items-center gap-2">
-                <h1 className="font-serif text-2xl md:text-3xl text-[#f5efe8]">
-                  {user?.name}
-                </h1>
-                <span className="rounded-full bg-[#d4af37]/15 border border-[#d4af37]/30 px-3 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#e7c85c]">
-                  {user?.role}
-                </span>
-              </div>
-              <p className="mt-0.5 text-xs text-[#8d8177]">{user?.email}</p>
-            </div>
+      {isArtisan && (
+        <>
+          <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
+            <Field {...bind("location")} label="Location / Region" placeholder="e.g. Jaipur, Rajasthan" />
+            <Field {...bind("experience")} label="Years of Experience" inputMode="numeric" placeholder="e.g. 24" />
+            <Field {...bind("craft")} label="Craft Specialization" placeholder="e.g. Blue Pottery, Pashmina" />
+            <Field {...bind("artForm")} label="Art Form" placeholder="e.g. Terracotta, Madhubani Painting" />
           </div>
+          <Field
+            {...bind("bio")}
+            label="Short Bio / Tagline Quote"
+            hint="Shown as a quote on your story card."
+            placeholder="e.g. Every piece I make carries the timeless soul of my village."
+          />
+          <Field
+            {...bind("story")}
+            label="Full Artisan Heritage Story"
+            as="textarea"
+            rows={6}
+            placeholder="Tell buyers about your heritage, your family tradition, the techniques you use, and what makes your craft unique..."
+          />
+        </>
+      )}
 
-          <button
-            onClick={handleLogout}
-            className="flex items-center gap-2 rounded-xl border border-white/[0.08] bg-white/[0.02] px-4 py-2.5 text-xs font-semibold text-red-400 transition hover:bg-red-500/10 hover:border-red-500/30"
-          >
-            <LogOut size={15} />
-            Logout
-          </button>
+      <div className="border-t border-white/[0.06] pt-6">
+        <h3 className="eyebrow mb-5 text-gold">Contact & Default Address</h3>
+        <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
+          <Field
+            {...bind("phone")}
+            label="Phone Number"
+            type="tel"
+            autoComplete="tel"
+            pattern="[0-9+\s\-]{10,16}"
+            title="Enter a phone number with at least 10 digits"
+            placeholder="+91 98765 43210"
+          />
+          <Field {...bind("street")} label="Street Address" autoComplete="street-address" placeholder="Flat, Road / Area" />
+          <Field {...bind("city")} label="City" autoComplete="address-level2" />
+          <div className="grid grid-cols-2 gap-4">
+            <Field {...bind("state")} label="State" autoComplete="address-level1" />
+            <Field
+              {...bind("pincode")}
+              label="Pincode"
+              inputMode="numeric"
+              autoComplete="postal-code"
+              pattern="[1-9][0-9]{5}"
+              title="Enter a 6-digit pincode"
+            />
+          </div>
         </div>
+      </div>
 
-        {/* TABS */}
-        <div className="mb-8 flex border-b border-white/[0.08]">
+      <Alert>{error}</Alert>
+
+      <div className="flex justify-end">
+        <button type="submit" disabled={saving} className="btn btn-gold w-full px-8 sm:w-auto">
+          {saving ? <Spinner /> : <Save size={16} />}
+          {saving ? "Saving Changes..." : "Save Profile"}
+        </button>
+      </div>
+    </form>
+  );
+};
+
+const PasswordForm = () => {
+  const showToast = useToast();
+  const { values, bind, handleSubmit, saving, error, setError } = useSettingsForm(
+    EMPTY_PASSWORDS,
+    async (passwords, reset) => {
+      await api.patch("/auth/change-password", passwords);
+      reset();
+      showToast("Password changed successfully!");
+    },
+    "Failed to change password."
+  );
+
+  const validateAndSubmit = (e) => {
+    if (values.newPassword !== values.confirmPassword) {
+      e.preventDefault();
+      setError("New passwords do not match.");
+      return;
+    }
+    handleSubmit(e);
+  };
+
+  return (
+    <form onSubmit={validateAndSubmit} className="panel-dark max-w-xl space-y-5 p-6 md:p-10">
+      <h2 className="border-b border-white/[0.06] pb-4 font-display text-4xl">Change Password</h2>
+      <PasswordField {...bind("currentPassword")} label="Current Password" required autoComplete="current-password" />
+      <PasswordField
+        {...bind("newPassword")}
+        label="New Password"
+        hint="At least 6 characters."
+        required
+        minLength={6}
+        autoComplete="new-password"
+      />
+      <PasswordField {...bind("confirmPassword")} label="Confirm New Password" required autoComplete="new-password" />
+      <Alert>{error}</Alert>
+      <div className="flex justify-end pt-2">
+        <button type="submit" disabled={saving} className="btn btn-gold w-full px-8 sm:w-auto">
+          {saving ? <Spinner /> : <Lock size={16} />}
+          {saving ? "Updating Password..." : "Change Password"}
+        </button>
+      </div>
+    </form>
+  );
+};
+
+const Profile = () => {
+  const { user } = useAuth();
+  const logout = useLogout();
+  const [activeTab, setActiveTab] = useState("profile");
+
+  const tabs = [
+    { id: "profile", label: user.role === "artisan" ? "Personal & Workshop" : "Personal Info", icon: User },
+    { id: "security", label: "Security", icon: Lock },
+  ];
+
+  return (
+    <Page title="Profile" tone="dark" width="max-w-[1100px]">
+      <div className="mb-8 flex flex-col justify-between gap-5 sm:flex-row sm:items-center">
+        <div className="flex min-w-0 items-center gap-4">
+          <div className="h-16 w-16 shrink-0 overflow-hidden rounded-full border-2 border-gold/40 bg-panel-deep">
+            <SafeImage
+              src={user.profileImage}
+              alt={user.name}
+              fallback={<User size={30} />}
+              fallbackClassName="text-gold"
+            />
+          </div>
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <h1 className="font-display text-4xl md:text-5xl">{user.name}</h1>
+              <span className="rounded-full border border-gold/30 bg-gold/15 px-3 py-0.5 font-mono text-xs uppercase text-gold-light">
+                {user.role}
+              </span>
+            </div>
+            <p className="mt-0.5 truncate text-sm text-ash">{user.email}</p>
+          </div>
+        </div>
+        <button
+          onClick={logout}
+          className="btn self-start border border-white/[0.08] bg-white/[0.02] px-4 py-2.5 text-xs text-red-400 hover:border-red-500/30 hover:bg-red-500/10"
+        >
+          <LogOut size={15} /> Logout
+        </button>
+      </div>
+
+      <div role="tablist" className="mb-8 flex border-b border-white/[0.08]">
+        {tabs.map(({ id, label, icon: Icon }) => (
           <button
-            onClick={() => setActiveTab("profile")}
-            className={`flex items-center gap-2 border-b-2 px-6 pb-3 text-sm font-medium transition ${
-              activeTab === "profile"
-                ? "border-[#d4af37] text-[#e7c85c]"
-                : "border-transparent text-[#8d8177] hover:text-[#f5efe8]"
+            key={id}
+            role="tab"
+            aria-selected={activeTab === id}
+            onClick={() => setActiveTab(id)}
+            className={`-mb-px flex items-center gap-2 border-b-2 px-4 pb-3 text-sm font-medium transition sm:px-6 ${
+              activeTab === id
+                ? "border-gold text-gold-light"
+                : "border-transparent text-ash hover:text-cream"
             }`}
           >
-            <User size={16} />
-            Personal & Workshop Info
+            <Icon size={16} /> {label}
           </button>
+        ))}
+      </div>
 
-          <button
-            onClick={() => setActiveTab("security")}
-            className={`flex items-center gap-2 border-b-2 px-6 pb-3 text-sm font-medium transition ${
-              activeTab === "security"
-                ? "border-[#d4af37] text-[#e7c85c]"
-                : "border-transparent text-[#8d8177] hover:text-[#f5efe8]"
-            }`}
-          >
-            <Lock size={16} />
-            Security & Password
-          </button>
-        </div>
-
-        {/* =========================================================
-            TAB 1: PERSONAL & ARTISAN PROFILE
-        ========================================================= */}
-        {activeTab === "profile" && (
-          <div className="rounded-3xl border border-white/[0.08] bg-[#211b17] p-6 md:p-10 shadow-xl">
-            <h2 className="font-serif text-2xl text-[#f5efe8] border-b border-white/[0.06] pb-4">
-              {isArtisan ? "Artisan Story & Details" : "Account Information"}
-            </h2>
-
-            {profileSuccess && (
-              <div className="mt-6 flex items-center gap-3 rounded-xl border border-green-500/20 bg-green-500/10 p-4 text-xs text-green-300">
-                <CheckCircle size={16} />
-                <span>{profileSuccess}</span>
-              </div>
-            )}
-
-            {profileError && (
-              <div className="mt-6 flex items-center gap-3 rounded-xl border border-red-500/20 bg-red-500/10 p-4 text-xs text-red-300">
-                <AlertCircle size={16} />
-                <span>{profileError}</span>
-              </div>
-            )}
-
-            <form onSubmit={handleSaveProfile} className="mt-6 space-y-6">
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                <div>
-                  <label className="block text-xs font-medium uppercase tracking-wider text-[#8d8177] mb-2">
-                    Full Name *
-                  </label>
-                  <input
-                    type="text"
-                    name="name"
-                    value={profileData.name}
-                    onChange={handleProfileChange}
-                    required
-                    className="w-full rounded-xl border border-white/[0.08] bg-white/[0.04] px-4 py-3.5 text-sm text-[#f5efe8] outline-none focus:border-[#d4af37]/50"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-medium uppercase tracking-wider text-[#8d8177] mb-2">
-                    Profile Image URL
-                  </label>
-                  <input
-                    type="url"
-                    name="profileImage"
-                    value={profileData.profileImage}
-                    onChange={handleProfileChange}
-                    placeholder="https://images.unsplash.com/..."
-                    className="w-full rounded-xl border border-white/[0.08] bg-white/[0.04] px-4 py-3.5 text-sm text-[#f5efe8] outline-none focus:border-[#d4af37]/50"
-                  />
-                </div>
-              </div>
-
-              {/* ARTISAN SPECIFIC FIELDS */}
-              {isArtisan && (
-                <>
-                  <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                    <div>
-                      <label className="block text-xs font-medium uppercase tracking-wider text-[#8d8177] mb-2">
-                        Location / Region
-                      </label>
-                      <input
-                        type="text"
-                        name="location"
-                        value={profileData.location}
-                        onChange={handleProfileChange}
-                        placeholder="e.g. Jaipur, Rajasthan"
-                        className="w-full rounded-xl border border-white/[0.08] bg-white/[0.04] px-4 py-3.5 text-sm text-[#f5efe8] outline-none focus:border-[#d4af37]/50"
-                      />
-                    </div>
-
-                    <div>
-                      <label className="block text-xs font-medium uppercase tracking-wider text-[#8d8177] mb-2">
-                        Craft Specialization
-                      </label>
-                      <input
-                        type="text"
-                        name="craft"
-                        value={profileData.craft}
-                        onChange={handleProfileChange}
-                        placeholder="e.g. Blue Pottery, Pashmina"
-                        className="w-full rounded-xl border border-white/[0.08] bg-white/[0.04] px-4 py-3.5 text-sm text-[#f5efe8] outline-none focus:border-[#d4af37]/50"
-                      />
-                    </div>
-
-                    <div>
-                      <label className="block text-xs font-medium uppercase tracking-wider text-[#8d8177] mb-2">
-                        Years of Experience
-                      </label>
-                      <input
-                        type="text"
-                        name="experience"
-                        value={profileData.experience}
-                        onChange={handleProfileChange}
-                        placeholder="e.g. 24"
-                        className="w-full rounded-xl border border-white/[0.08] bg-white/[0.04] px-4 py-3.5 text-sm text-[#f5efe8] outline-none focus:border-[#d4af37]/50"
-                      />
-                    </div>
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-medium uppercase tracking-wider text-[#8d8177] mb-2">
-                      Art Form
-                    </label>
-                    <input
-                      type="text"
-                      name="artForm"
-                      value={profileData.artForm}
-                      onChange={handleProfileChange}
-                      placeholder="e.g. Terracotta, Madhubani Painting, Wood Carving"
-                      className="w-full rounded-xl border border-white/[0.08] bg-white/[0.04] px-4 py-3.5 text-sm text-[#f5efe8] outline-none focus:border-[#d4af37]/50"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-medium uppercase tracking-wider text-[#8d8177] mb-2">
-                      Short Bio / Tagline Quote
-                    </label>
-                    <input
-                      type="text"
-                      name="bio"
-                      value={profileData.bio}
-                      onChange={handleProfileChange}
-                      placeholder="e.g. Every piece I make carries the timeless soul of my village."
-                      className="w-full rounded-xl border border-white/[0.08] bg-white/[0.04] px-4 py-3.5 text-sm text-[#f5efe8] outline-none focus:border-[#d4af37]/50"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-medium uppercase tracking-wider text-[#8d8177] mb-2">
-                      Full Artisan Heritage Story
-                    </label>
-                    <textarea
-                      rows={5}
-                      name="story"
-                      value={profileData.story}
-                      onChange={handleProfileChange}
-                      placeholder="Tell buyers about your heritage, your family tradition, the techniques you use, and what makes your craft unique..."
-                      className="w-full resize-none rounded-xl border border-white/[0.08] bg-white/[0.04] px-4 py-3.5 text-sm text-[#f5efe8] outline-none focus:border-[#d4af37]/50"
-                    />
-                  </div>
-                </>
-              )}
-
-              {/* BUYER SHIPPING DETAILS */}
-              <div>
-                <h3 className="text-xs font-semibold uppercase tracking-wider text-[#d4af37] border-t border-white/[0.06] pt-6 mb-4">
-                  Contact & Default Address
-                </h3>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                  <div>
-                    <label className="block text-xs font-medium uppercase tracking-wider text-[#8d8177] mb-2">
-                      Phone Number
-                    </label>
-                    <input
-                      type="tel"
-                      name="phone"
-                      value={profileData.phone}
-                      onChange={handleProfileChange}
-                      placeholder="+91 98765 43210"
-                      className="w-full rounded-xl border border-white/[0.08] bg-white/[0.04] px-4 py-3.5 text-sm text-[#f5efe8] outline-none focus:border-[#d4af37]/50"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-medium uppercase tracking-wider text-[#8d8177] mb-2">
-                      Street Address
-                    </label>
-                    <input
-                      type="text"
-                      name="street"
-                      value={profileData.street}
-                      onChange={handleProfileChange}
-                      placeholder="Flat, Road / Area"
-                      className="w-full rounded-xl border border-white/[0.08] bg-white/[0.04] px-4 py-3.5 text-sm text-[#f5efe8] outline-none focus:border-[#d4af37]/50"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-medium uppercase tracking-wider text-[#8d8177] mb-2">
-                      City
-                    </label>
-                    <input
-                      type="text"
-                      name="city"
-                      value={profileData.city}
-                      onChange={handleProfileChange}
-                      placeholder="City"
-                      className="w-full rounded-xl border border-white/[0.08] bg-white/[0.04] px-4 py-3.5 text-sm text-[#f5efe8] outline-none focus:border-[#d4af37]/50"
-                    />
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-4">
-                    <div>
-                      <label className="block text-xs font-medium uppercase tracking-wider text-[#8d8177] mb-2">
-                        State
-                      </label>
-                      <input
-                        type="text"
-                        name="state"
-                        value={profileData.state}
-                        onChange={handleProfileChange}
-                        placeholder="State"
-                        className="w-full rounded-xl border border-white/[0.08] bg-white/[0.04] px-4 py-3.5 text-sm text-[#f5efe8] outline-none focus:border-[#d4af37]/50"
-                      />
-                    </div>
-
-                    <div>
-                      <label className="block text-xs font-medium uppercase tracking-wider text-[#8d8177] mb-2">
-                        Pincode
-                      </label>
-                      <input
-                        type="text"
-                        name="pincode"
-                        value={profileData.pincode}
-                        onChange={handleProfileChange}
-                        placeholder="Pincode"
-                        className="w-full rounded-xl border border-white/[0.08] bg-white/[0.04] px-4 py-3.5 text-sm text-[#f5efe8] outline-none focus:border-[#d4af37]/50"
-                      />
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              <div className="pt-4 flex justify-end">
-                <button
-                  type="submit"
-                  disabled={profileLoading}
-                  className="inline-flex items-center gap-2 rounded-xl bg-[#d4af37] px-8 py-3.5 text-sm font-semibold text-[#17120f] shadow-lg transition hover:bg-[#e7c85c]"
-                >
-                  <Save size={16} />
-                  {profileLoading ? "Saving Changes..." : "Save Profile"}
-                </button>
-              </div>
-            </form>
-          </div>
-        )}
-
-        {/* =========================================================
-            TAB 2: SECURITY & CHANGE PASSWORD
-        ========================================================= */}
-        {activeTab === "security" && (
-          <div className="max-w-xl rounded-3xl border border-white/[0.08] bg-[#211b17] p-6 md:p-10 shadow-xl">
-            <h2 className="font-serif text-2xl text-[#f5efe8] border-b border-white/[0.06] pb-4">
-              Change Password
-            </h2>
-
-            {passwordSuccess && (
-              <div className="mt-6 flex items-center gap-3 rounded-xl border border-green-500/20 bg-green-500/10 p-4 text-xs text-green-300">
-                <CheckCircle size={16} />
-                <span>{passwordSuccess}</span>
-              </div>
-            )}
-
-            {passwordError && (
-              <div className="mt-6 flex items-center gap-3 rounded-xl border border-red-500/20 bg-red-500/10 p-4 text-xs text-red-300">
-                <AlertCircle size={16} />
-                <span>{passwordError}</span>
-              </div>
-            )}
-
-            <form onSubmit={handleChangePassword} className="mt-6 space-y-5">
-              <div>
-                <label className="block text-xs font-medium uppercase tracking-wider text-[#8d8177] mb-2">
-                  Current Password *
-                </label>
-                <input
-                  type="password"
-                  name="currentPassword"
-                  value={passwordData.currentPassword}
-                  onChange={handlePasswordChange}
-                  required
-                  placeholder="Enter current password"
-                  className="w-full rounded-xl border border-white/[0.08] bg-white/[0.04] px-4 py-3.5 text-sm text-[#f5efe8] outline-none focus:border-[#d4af37]/50"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-medium uppercase tracking-wider text-[#8d8177] mb-2">
-                  New Password (min. 6 characters) *
-                </label>
-                <input
-                  type="password"
-                  name="newPassword"
-                  value={passwordData.newPassword}
-                  onChange={handlePasswordChange}
-                  required
-                  placeholder="Enter new password"
-                  className="w-full rounded-xl border border-white/[0.08] bg-white/[0.04] px-4 py-3.5 text-sm text-[#f5efe8] outline-none focus:border-[#d4af37]/50"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-medium uppercase tracking-wider text-[#8d8177] mb-2">
-                  Confirm New Password *
-                </label>
-                <input
-                  type="password"
-                  name="confirmPassword"
-                  value={passwordData.confirmPassword}
-                  onChange={handlePasswordChange}
-                  required
-                  placeholder="Confirm new password"
-                  className="w-full rounded-xl border border-white/[0.08] bg-white/[0.04] px-4 py-3.5 text-sm text-[#f5efe8] outline-none focus:border-[#d4af37]/50"
-                />
-              </div>
-
-              <div className="pt-4 flex justify-end">
-                <button
-                  type="submit"
-                  disabled={passwordLoading}
-                  className="inline-flex items-center gap-2 rounded-xl bg-[#d4af37] px-8 py-3.5 text-sm font-semibold text-[#17120f] shadow-lg transition hover:bg-[#e7c85c]"
-                >
-                  <Lock size={16} />
-                  {passwordLoading ? "Updating Password..." : "Change Password"}
-                </button>
-              </div>
-            </form>
-          </div>
-        )}
-      </main>
-    </div>
+      {activeTab === "profile" ? <ProfileForm /> : <PasswordForm />}
+    </Page>
   );
 };
 
