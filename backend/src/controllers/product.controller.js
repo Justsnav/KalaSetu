@@ -43,7 +43,7 @@ const createProduct = asyncHandler(async (req, res) => {
 
 const getAllProducts = asyncHandler(async(req, res) => {
   const allProducts = await Product.find({})
-    .populate('artistId', 'name email location craft artForm bio story profileImage experience')
+    .populate('artistId', 'name location craft artForm bio story profileImage experience')
     .sort({ createdAt: -1 });
 
   res.status(200).json({
@@ -55,7 +55,7 @@ const getAllProducts = asyncHandler(async(req, res) => {
 const getProductById = asyncHandler(async (req, res) => {
   const productId = req.params.id;
   const foundProduct = await Product.findById(productId)
-    .populate('artistId', 'name email location craft artForm bio story profileImage experience');
+    .populate('artistId', 'name location craft artForm bio story profileImage experience');
 
   if (!foundProduct) {
     return res.status(404).json({
@@ -109,7 +109,7 @@ const updateProduct = asyncHandler(async (req, res) => {
       new: true,
       runValidators: true
     }
-  ).populate('artistId', 'name email location craft artForm bio story profileImage experience');
+  ).populate('artistId', 'name location craft artForm bio story profileImage experience');
 
   res.status(200).json({
     message: "Product updated Successfully",

@@ -309,29 +309,17 @@ artistId
 
 ## ⚙️ Environment Variables
 
-Create a `.env` file inside the backend directory.
+Copy `backend/.env.example` to `backend/.env` and fill in the values.
 
-Example:
+| Where | Variable | What it is |
+| --- | --- | --- |
+| Backend | `MONGO_URI` | MongoDB connection string (required) |
+| Backend | `JWT_SECRET` | Long random value used to sign logins (required) |
+| Backend | `NODE_ENV` | `production` on the live server |
+| Backend | `CLIENT_ORIGIN` | Address of the website, required in production. Separate several with commas |
+| Frontend | `VITE_API_URL` | Backend address ending in `/api/v1`. Only needed on the live site |
 
-```env
-PORT=5000
-
-MONGO_URI=your_mongodb_connection_string
-
-JWT_SECRET=your_jwt_secret
-
-API_PREFIX=/api/v1
-```
-
-**Never commit your `.env` file to GitHub.**
-
-Add:
-
-```text
-.env
-```
-
-to your `.gitignore`.
+**Never commit your `.env` file to GitHub.** It is already in `.gitignore`.
 
 ---
 
@@ -390,6 +378,25 @@ npm run dev
 ```
 
 Vite will provide the local frontend URL.
+
+---
+
+## 🌍 Deployment
+
+The backend runs on Render, the website on Vercel and the database on MongoDB Atlas.
+
+1. **Atlas:** under Network Access, allow connections from Render. The free plan has no fixed address, so this means `0.0.0.0/0` with a strong database password.
+2. **Render:** choose New > Blueprint and pick this repository. It reads `render.yaml` and asks for:
+   - `MONGO_URI`: your Atlas connection string
+   - `CLIENT_ORIGIN`: your website address. Enter `https://example.com` for now and correct it in step 4
+3. **Vercel:** import this repository, set Root Directory to `frontend`, and add `VITE_API_URL` = `https://<your-render-address>/api/v1`.
+4. **Render again:** set `CLIENT_ORIGIN` to the address Vercel gave you, for example `https://kalasetu.vercel.app`.
+
+Check that `https://<your-render-address>/health` answers, then open the website and log in.
+
+- On Render's free plan the backend sleeps when unused, so the first visit after a quiet period is slow.
+- Changing `VITE_API_URL` needs a new Vercel deployment to take effect.
+- Vercel preview addresses are refused by the backend unless you add them to `CLIENT_ORIGIN`.
 
 ---
 

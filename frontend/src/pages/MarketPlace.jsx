@@ -1,252 +1,239 @@
-import { useEffect, useState } from "react";
-import { Search, SlidersHorizontal, Sparkles, RefreshCw } from "lucide-react";
-import { useNavigate } from "react-router-dom";
-import ProductCard from "../components/ProductCard";
-import Navbar from "../components/Navbar";
-import api from "../api/axios";
+import { useState } from "react";
+import { useLocation, useNavigationType, useSearchParams } from "react-router-dom";
+import { ChevronDown, Search, Sparkles, X } from "lucide-react";
+import Page, { PageHeader } from "../components/Page";
+import ProductCard, { ProductCardSkeleton, ProductGrid } from "../components/ProductCard";
+import { EmptyState, ErrorState } from "../components/Feedback";
+import { SlipRise } from "../components/Slip";
+import { useApi } from "../hooks/useApi";
+import { pluralize, toList } from "../lib/format";
+import buyerArt from "../assets/buyer-cutout.webp";
 
-const Marketplace = () => {
-    const navigate = useNavigate();
+const SORTERS = {
+    latest: (a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0),
+    "price-low": (a, b) => a.price - b.price,
+    "price-high": (a, b) => b.price - a.price,
+};
 
-    const [products, setProducts] = useState([]);
-    const [loading, setLoading] = useState(true);
-    const [error, setError] = useState("");
+const NO_FILTERS = { q: "", category: "", artForm: "", inStock: "", sort: "latest" };
 
-    const [search, setSearch] = useState("");
-    const [category, setCategory] = useState("all");
-    const [artForm, setArtForm] = useState("all");
-    const [sortBy, setSortBy] = useState("latest");
+const readFilters = (params) => {
+    const filters = { ...NO_FILTERS, ...Object.fromEntries(params) };
+    return filters.sort in SORTERS ? filters : { ...filters, sort: "latest" };
+};
 
-    // =====================================================
-    // FETCH PRODUCTS FROM REAL BACKEND
-    // =====================================================
-    const fetchProducts = async () => {
-        setLoading(true);
-        setError("");
-        try {
-            const response = await api.get("/products");
-            const data = response.data;
-            setProducts(data.products || data.product || []);
-        } catch (err) {
-            console.error("Marketplace fetch error:", err);
-            setError(err.response?.data?.message || "Failed to load creations. Please check your connection.");
-        } finally {
-            setLoading(false);
-        }
+/**
+ * Filters mirrored to the URL, so they survive Back, refresh and sharing.
+ * Inputs read local state because the router applies URL changes with a delay,
+ * which would drop characters while typing.
+ */
+const useFilters = () => {
+    const [params, setParams] = useSearchParams();
+    const { key } = useLocation();
+    const navigationType = useNavigationType();
+    const [filters, setFilters] = useState(() => readFilters(params));
+    const [seenKey, setSeenKey] = useState(key);
+
+    // Our own updates are REPLACE; anything else is a real navigation to follow
+    if (key !== seenKey) {
+        setSeenKey(key);
+        if (navigationType !== "REPLACE") setFilters(readFilters(params));
+    }
+
+    const updateFilters = (next) => {
+        setFilters(next);
+        const active = Object.entries(next).filter(([name, value]) => value && value !== NO_FILTERS[name]);
+        setParams(Object.fromEntries(active), { replace: true });
     };
 
-    useEffect(() => {
-        fetchProducts();
-    }, []);
+    return [filters, updateFilters];
+};
 
-    // =====================================================
-    // FILTER & SEARCH PRODUCTS
-    // =====================================================
-    const filteredProducts = products.filter((product) => {
-        const titleMatch = product.title?.toLowerCase().includes(search.toLowerCase());
-        const categoryMatch = product.category?.toLowerCase().includes(search.toLowerCase());
-        const artFormMatch = product.artForm?.toLowerCase().includes(search.toLowerCase());
-        const materialMatch = Array.isArray(product.material)
-            ? product.material.some(m => m.toLowerCase().includes(search.toLowerCase()))
-            : product.material?.toLowerCase().includes(search.toLowerCase());
+const sameText = (a, b) => (a || "").trim().toLowerCase() === (b || "").trim().toLowerCase();
 
-        const matchesSearch = !search || titleMatch || categoryMatch || artFormMatch || materialMatch;
-        const matchesCategory = category === "all" || product.category === category;
-        const matchesArtForm = artForm === "all" || product.artForm === artForm;
+/** Choices for a filter. Artisans type these freely, so "pottery" and "Pottery" count as one. */
+const filterOptions = (products, key, selected) =>
+    [selected, ...products.map((product) => product[key])]
+        .filter((value, index, all) => value && all.findIndex((other) => sameText(other, value)) === index)
+        .sort((a, b) => a.localeCompare(b));
 
-        return matchesSearch && matchesCategory && matchesArtForm;
-    }).sort((a, b) => {
-        if (sortBy === "price-low") return a.price - b.price;
-        if (sortBy === "price-high") return b.price - a.price;
-        return new Date(b.createdAt || 0) - new Date(a.createdAt || 0);
-    });
+const matchesSearch = (product, term) =>
+    [product.title, product.category, product.artForm, product.artistId?.name, ...toList(product.material)].some(
+        (text) => text?.toLowerCase().includes(term)
+    );
 
-    // =====================================================
-    // UNIQUE CATEGORIES & ART FORMS
-    // =====================================================
-    const categories = [
-        "all",
-        ...new Set(products.map((p) => p.category).filter(Boolean)),
-    ];
+const FilterSelect = ({ label, value, onChange, className, children }) => (
+    <div className={`relative ${className}`}>
+        <select
+            value={value}
+            onChange={(e) => onChange(e.target.value)}
+            aria-label={label}
+            className="h-14 w-full appearance-none truncate rounded-full border-[1.5px] border-ink bg-paper pl-5 pr-10 font-mono text-[13px] uppercase text-ink outline-none focus:ring-2 focus:ring-clay/40"
+        >
+            {children}
+        </select>
+        <ChevronDown size={16} className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2 text-ink" />
+    </div>
+);
 
-    const artForms = [
-        "all",
-        ...new Set(products.map((p) => p.artForm).filter(Boolean)),
-    ];
+const Hero = () => (
+    <section className="relative overflow-hidden bg-gold">
+        <div className="mx-auto flex max-w-[1400px] flex-col justify-between gap-6 px-5 pt-8 md:flex-row md:items-end md:px-8 md:pt-4">
+            <h1 className="font-display text-[clamp(4.2rem,9vw,9rem)] leading-[1.04] md:pb-[13vw] lg:pb-40">
+                Discover
+                <br />
+                handmade
+                <span className="relative -mt-[0.26em] ml-[0.7em] block w-fit -rotate-6 font-brush text-[0.66em] text-clay-dark">
+                    stories
+                </span>
+            </h1>
+            <img
+                src={buyerArt}
+                alt=""
+                width="1250"
+                height="944"
+                className="mx-auto mb-6 h-auto w-full max-w-[420px] md:mx-0 md:mb-8 md:w-[52%] md:max-w-[620px]"
+            />
+        </div>
+        <SlipRise className="h-[clamp(50px,8vw,130px)]! text-paper" />
+    </section>
+);
+
+const Marketplace = () => {
+    const { data, loading, error, reload } = useApi(
+        "/products",
+        "Failed to load creations. Please try again in a moment."
+    );
+    const products = data?.products || [];
+
+    const [filters, setFilters] = useFilters();
+    const { q: search, category, artForm, inStock, sort: sortBy } = filters;
+    const hasFilters = Boolean(search || category || artForm || inStock);
+
+    const setFilter = (name, value) => setFilters({ ...filters, [name]: value });
+    const resetFilters = () => setFilters({ ...NO_FILTERS, sort: sortBy });
+
+    const term = search.trim().toLowerCase();
+    const visible = products
+        .filter(
+            (product) =>
+                (!term || matchesSearch(product, term)) &&
+                (!category || sameText(product.category, category)) &&
+                (!artForm || sameText(product.artForm, artForm)) &&
+                (!inStock || product.stock > 0)
+        )
+        .sort(SORTERS[sortBy]);
 
     return (
-        <div className="min-h-screen bg-[#faf8f4] text-[#29231f]">
-            {/* NAVBAR */}
-            <Navbar />
-
-            {/* HERO */}
-            <section className="relative px-5 pb-10 pt-12 text-center md:pt-16 bg-gradient-to-b from-[#f0ebe3] to-[#faf8f4] border-b border-[#e9e3dc]">
-                <div className="mx-auto max-w-4xl">
-                    <span className="inline-flex items-center gap-1.5 rounded-full border border-[#b76532]/25 bg-[#b76532]/10 px-4 py-1.5 text-xs font-semibold uppercase tracking-[0.2em] text-[#b76532]">
-                        <Sparkles size={13} />
-                        The KalaSetu Marketplace
-                    </span>
-
-                    <h1 className="mt-4 font-serif text-4xl leading-tight md:text-6xl text-[#241b15]">
-                        Discover Handmade <span className="text-[#b76532]">Stories</span>
-                    </h1>
-
-                    <p className="mx-auto mt-4 max-w-xl text-sm leading-relaxed text-[#706761] md:text-base">
-                        Explore authentic handcrafted creations straight from the hands of master Indian artisans.
-                    </p>
-                </div>
-            </section>
-
+        <Page title="Marketplace" bar="gold" hero={<Hero />}>
             {/* SEARCH & FILTERS */}
-            <section className="mx-auto max-w-[1400px] px-5 -mt-6 md:px-8">
-                <div className="flex flex-col gap-3 rounded-2xl border border-[#e6ddd4] bg-white p-4 shadow-lg md:flex-row md:items-center">
-                    
-                    {/* SEARCH INPUT */}
-                    <div className="relative flex-1">
-                        <Search
-                            size={18}
-                            className="absolute left-4 top-1/2 -translate-y-1/2 text-[#9b9087]"
-                        />
+            <section
+                aria-label="Search and filters"
+                className="flex flex-col gap-3 lg:flex-row lg:items-center"
+            >
+                <div className="relative flex-1">
+                    <Search size={18} className="absolute left-5 top-1/2 -translate-y-1/2 text-ink" />
+                    <input
+                        type="search"
+                        value={search}
+                        onChange={(e) => setFilter("q", e.target.value)}
+                        aria-label="Search creations"
+                        placeholder="Search a craft, artisan or material"
+                        className="h-14 w-full rounded-full border-[1.5px] border-ink bg-white pl-13 pr-5 outline-none placeholder:text-stone focus:ring-2 focus:ring-clay/40"
+                    />
+                </div>
+
+                <div className="grid grid-cols-2 gap-3 lg:flex">
+                    <FilterSelect
+                        label="Filter by category"
+                        value={category}
+                        onChange={(value) => setFilter("category", value)}
+                        className="lg:w-[180px]"
+                    >
+                        <option value="">All Categories</option>
+                        {filterOptions(products, "category", category).map((item) => <option key={item}>{item}</option>)}
+                    </FilterSelect>
+
+                    <FilterSelect
+                        label="Filter by art form"
+                        value={artForm}
+                        onChange={(value) => setFilter("artForm", value)}
+                        className="lg:w-[180px]"
+                    >
+                        <option value="">All Art Forms</option>
+                        {filterOptions(products, "artForm", artForm).map((item) => <option key={item}>{item}</option>)}
+                    </FilterSelect>
+
+                    <FilterSelect
+                        label="Sort creations"
+                        value={sortBy}
+                        onChange={(value) => setFilter("sort", value)}
+                        className="lg:w-[190px]"
+                    >
+                        <option value="latest">Latest</option>
+                        <option value="price-low">Price: Low to High</option>
+                        <option value="price-high">Price: High to Low</option>
+                    </FilterSelect>
+
+                    <label className="flex h-14 cursor-pointer items-center gap-2.5 rounded-full border-[1.5px] border-ink px-5 font-mono text-[13px] uppercase has-checked:bg-gold">
                         <input
-                            type="text"
-                            value={search}
-                            onChange={(e) => setSearch(e.target.value)}
-                            placeholder="Search by artwork, category, art form, material..."
-                            className="h-12 w-full rounded-xl bg-[#faf8f4] pl-11 pr-4 text-sm outline-none placeholder:text-[#aaa099] focus:ring-2 focus:ring-[#b76532]/30"
+                            type="checkbox"
+                            checked={Boolean(inStock)}
+                            onChange={(e) => setFilter("inStock", e.target.checked ? "1" : "")}
+                            className="h-4 w-4 accent-ink"
                         />
-                    </div>
-
-                    {/* CATEGORY FILTER */}
-                    <div className="relative md:w-[200px]">
-                        <select
-                            value={category}
-                            onChange={(e) => setCategory(e.target.value)}
-                            aria-label="Filter by category"
-                            className="h-12 w-full appearance-none rounded-xl bg-[#faf8f4] px-4 text-sm capitalize outline-none cursor-pointer focus:ring-2 focus:ring-[#b76532]/30 text-[#29231f]"
-                        >
-                            {categories.map((item) => (
-                                <option key={item} value={item}>
-                                    {item === "all" ? "All Categories" : item}
-                                </option>
-                            ))}
-                        </select>
-                    </div>
-
-                    {/* ART FORM FILTER */}
-                    {artForms.length > 1 && (
-                        <div className="relative md:w-[190px]">
-                            <select
-                                value={artForm}
-                                onChange={(e) => setArtForm(e.target.value)}
-                                aria-label="Filter by art form"
-                                className="h-12 w-full appearance-none rounded-xl bg-[#faf8f4] px-4 text-sm capitalize outline-none cursor-pointer focus:ring-2 focus:ring-[#b76532]/30 text-[#29231f]"
-                            >
-                                {artForms.map((form) => (
-                                    <option key={form} value={form}>
-                                        {form === "all" ? "All Art Forms" : form}
-                                    </option>
-                                ))}
-                            </select>
-                        </div>
-                    )}
-
-                    {/* SORT FILTER */}
-                    <div className="relative md:w-[170px]">
-                        <select
-                            value={sortBy}
-                            onChange={(e) => setSortBy(e.target.value)}
-                            aria-label="Sort products"
-                            className="h-12 w-full appearance-none rounded-xl bg-[#faf8f4] px-4 text-sm outline-none cursor-pointer focus:ring-2 focus:ring-[#b76532]/30 text-[#29231f]"
-                        >
-                            <option value="latest">Latest</option>
-                            <option value="price-low">Price: Low to High</option>
-                            <option value="price-high">Price: High to Low</option>
-                        </select>
-                    </div>
+                        In stock
+                    </label>
                 </div>
             </section>
 
             {/* PRODUCT GRID */}
-            <section className="mx-auto max-w-[1400px] px-5 py-12 md:px-8">
-                
-                {/* SECTION HEADER */}
-                <div className="mb-8 flex items-end justify-between">
-                    <div>
-                        <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#b76532]">
-                            Curated Collection
-                        </p>
-                        <h2 className="mt-1 font-serif text-3xl text-[#241b15]">
-                            Handcrafted Artworks
-                        </h2>
-                    </div>
-
-                    <p className="text-sm text-[#887d75]">
-                        Showing {filteredProducts.length} {filteredProducts.length === 1 ? 'creation' : 'creations'}
-                    </p>
-                </div>
-
-                {/* ERROR STATE */}
-                {error && (
-                    <div className="rounded-2xl border border-red-300 bg-red-50 p-8 text-center">
-                        <p className="text-sm font-medium text-red-800">{error}</p>
-                        <button
-                            onClick={fetchProducts}
-                            className="mt-4 inline-flex items-center gap-2 rounded-lg bg-[#b76532] px-5 py-2.5 text-xs font-semibold text-white transition hover:bg-[#a05527]"
-                        >
-                            <RefreshCw size={14} /> Retry
-                        </button>
-                    </div>
-                )}
-
-                {/* LOADING STATE */}
-                {loading && (
-                    <div className="flex min-h-[360px] flex-col items-center justify-center">
-                        <div className="h-9 w-9 animate-spin rounded-full border-2 border-[#b76532]/20 border-t-[#b76532]" />
-                        <p className="mt-4 text-sm text-[#887d75]">Loading authentic creations...</p>
-                    </div>
-                )}
-
-                {/* EMPTY STATE */}
-                {!loading && !error && filteredProducts.length === 0 && (
-                    <div className="rounded-2xl border border-dashed border-[#d8cec4] bg-white px-5 py-20 text-center shadow-sm">
-                        <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-[#faf8f4] text-[#b76532]">
-                            <Sparkles size={28} />
-                        </div>
-                        <h3 className="font-serif text-2xl text-[#29231f]">
-                            Nothing here yet.
-                        </h3>
-                        <p className="mx-auto mt-2 max-w-md text-sm text-[#82766d]">
-                            No artworks matched your current filters. Try searching for something else or reset your criteria.
-                        </p>
-                        {(search || category !== "all" || artForm !== "all") && (
+            <section className="pt-12">
+                <PageHeader eyebrow="Curated Collection" title="Handcrafted Artworks" as="h2">
+                    <span className="flex items-center gap-4">
+                        {hasFilters && (
                             <button
-                                onClick={() => {
-                                    setSearch("");
-                                    setCategory("all");
-                                    setArtForm("all");
-                                }}
-                                className="mt-6 rounded-lg bg-[#b76532] px-6 py-2.5 text-sm font-semibold text-white transition hover:bg-[#a05527]"
+                                onClick={resetFilters}
+                                className="inline-flex items-center gap-1 font-medium text-clay hover:text-clay-dark"
                             >
-                                Reset Filters
+                                <X size={14} /> Clear filters
                             </button>
                         )}
-                    </div>
+                        {data && <span aria-live="polite">{pluralize(visible.length, "creation")}</span>}
+                    </span>
+                </PageHeader>
+
+                {error && <ErrorState message={error} onRetry={reload} />}
+
+                {loading && (
+                    <ProductGrid>
+                        {Array.from({ length: 8 }, (_, index) => <ProductCardSkeleton key={index} />)}
+                    </ProductGrid>
                 )}
 
-                {/* GRID */}
-                {!loading && !error && filteredProducts.length > 0 && (
-                    <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-                        {filteredProducts.map((product) => (
-                            <ProductCard
-                                key={product._id}
-                                product={product}
-                                onClick={() => navigate(`/products/${product._id}`)}
-                            />
-                        ))}
-                    </div>
+                {data && visible.length === 0 && (
+                    <EmptyState
+                        icon={Sparkles}
+                        title={hasFilters ? "No matching creations." : "Nothing here yet."}
+                        action={
+                            hasFilters && (
+                                <button onClick={resetFilters} className="btn btn-ink">Reset Filters</button>
+                            )
+                        }
+                    >
+                        {hasFilters
+                            ? "No artworks matched your current filters. Try searching for something else or reset your criteria."
+                            : "Our artisans are preparing their first pieces. Please check back soon."}
+                    </EmptyState>
+                )}
+
+                {visible.length > 0 && (
+                    <ProductGrid>
+                        {visible.map((product) => <ProductCard key={product._id} product={product} />)}
+                    </ProductGrid>
                 )}
             </section>
-        </div>
+        </Page>
     );
 };
 

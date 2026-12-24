@@ -1,319 +1,181 @@
-import { useState, useEffect } from "react";
-import { useNavigate, Link } from "react-router-dom";
-import { ArrowLeft, ShieldCheck, Lock, CheckCircle2, AlertCircle } from "lucide-react";
+import { useState } from "react";
+import { Navigate, useNavigate } from "react-router-dom";
+import { ShieldCheck, Lock, Wallet } from "lucide-react";
+import Page, { BackLink, PageHeader } from "../components/Page";
+import SafeImage from "../components/SafeImage";
+import { Field } from "../components/Field";
+import { Alert, Spinner } from "../components/Feedback";
 import { useCart } from "../context/CartContext";
 import { useAuth } from "../context/AuthContext";
-import Navbar from "../components/Navbar";
+import { useCartSync } from "../hooks/useCartSync";
+import { formatPrice, getErrorMessage } from "../lib/format";
 import api from "../api/axios";
 
 const Checkout = () => {
-  const { cartItems, total, clearCart } = useCart();
+  const { cartItems, total, clearCart, hasUnavailable } = useCart();
   const { user } = useAuth();
   const navigate = useNavigate();
+  useCartSync();
 
-  const [formData, setFormData] = useState({
-    fullName: user?.name || "",
-    phone: user?.phone || "",
-    address: user?.address?.street || "",
-    city: user?.address?.city || "",
-    state: user?.address?.state || "",
-    pincode: user?.address?.pincode || ""
+  const [address, setAddress] = useState({
+    fullName: user.name || "",
+    phone: user.phone || "",
+    address: user.address?.street || "",
+    city: user.address?.city || "",
+    state: user.address?.state || "",
+    pincode: user.address?.pincode || "",
   });
-
-  const [loading, setLoading] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [placed, setPlaced] = useState(false);
   const [error, setError] = useState("");
 
-  useEffect(() => {
-    if (cartItems.length === 0) {
-      navigate("/cart");
-    }
-  }, [cartItems, navigate]);
+  // Placing the order empties the cart, so that must not count as an empty checkout
+  if (!placed && (cartItems.length === 0 || hasUnavailable)) {
+    return <Navigate to="/cart" replace />;
+  }
 
-  const handleChange = (e) => {
-    setFormData({
-      ...formData,
-      [e.target.name]: e.target.value
-    });
-    setError("");
-  };
+  const bind = (name) => ({
+    name,
+    value: address[name],
+    onChange: (e) => {
+      setAddress((prev) => ({ ...prev, [name]: e.target.value }));
+      setError("");
+    },
+    tone: "light",
+    required: true,
+  });
 
   const handlePlaceOrder = async (e) => {
     e.preventDefault();
     setError("");
-
-    if (!formData.fullName || !formData.phone || !formData.address || !formData.city || !formData.state || !formData.pincode) {
-      setError("Please fill out all shipping fields.");
-      return;
-    }
-
-    setLoading(true);
+    setSubmitting(true);
 
     try {
-      const orderPayload = {
-        items: cartItems.map(item => ({
+      const response = await api.post("/orders", {
+        items: cartItems.map((item) => ({
           product: item._id,
           quantity: item.quantity,
-          title: item.title
+          title: item.title,
         })),
-        shippingAddress: {
-          fullName: formData.fullName,
-          phone: formData.phone,
-          address: formData.address,
-          city: formData.city,
-          state: formData.state,
-          pincode: formData.pincode
-        }
-      };
-
-      const response = await api.post("/orders", orderPayload);
-      const createdOrder = response.data.order;
-
-      // Clear the local cart
+        shippingAddress: Object.fromEntries(
+          Object.entries(address).map(([key, value]) => [key, value.trim()])
+        ),
+      });
+      setPlaced(true);
       clearCart();
-
-      // Navigate to order success screen
-      navigate(`/order-success/${createdOrder._id}`, { state: { order: createdOrder } });
+      navigate(`/order-success/${response.data.order._id}`, { replace: true });
     } catch (err) {
       console.error("Order placement error:", err);
-      setError(err.response?.data?.message || "Failed to place order. Please try again.");
-    } finally {
-      setLoading(false);
+      setError(getErrorMessage(err, "Failed to place order. Please try again."));
+      setSubmitting(false);
     }
   };
 
   return (
-    <div className="min-h-screen bg-[#faf8f4] text-[#29231f]">
-      <Navbar />
+    <Page title="Checkout" width="max-w-[1200px]">
+      <BackLink to="/cart">Back to Cart</BackLink>
+      <PageHeader eyebrow="Final Step" title="Secure Checkout" />
 
-      <main className="mx-auto max-w-[1200px] px-5 py-8 md:px-8 lg:py-12">
-        {/* BACK LINK */}
-        <Link
-          to="/cart"
-          className="group mb-8 inline-flex items-center gap-2 text-sm text-[#706761] transition hover:text-[#b76532]"
-        >
-          <ArrowLeft size={16} className="transition group-hover:-translate-x-1" />
-          Back to Cart
-        </Link>
+      <form onSubmit={handlePlaceOrder} className="grid grid-cols-1 gap-8 lg:grid-cols-12 lg:gap-12">
+        <div className="space-y-6 lg:col-span-7">
+          <section className="panel-light p-6 md:p-8">
+            <h2 className="border-b border-line-soft pb-4 font-display text-4xl text-bark-deep">Delivery Address</h2>
+            <div className="mt-6 space-y-5">
+              <Field {...bind("fullName")} label="Full Name" autoComplete="name" placeholder="e.g. Priya Sharma" />
+              <Field
+                {...bind("phone")}
+                label="Phone Number"
+                type="tel"
+                autoComplete="tel"
+                pattern="[0-9+\s\-]{10,16}"
+                title="Enter a phone number with at least 10 digits"
+                placeholder="e.g. +91 98765 43210"
+              />
+              <Field
+                {...bind("address")}
+                label="Street Address"
+                as="textarea"
+                rows={3}
+                autoComplete="street-address"
+                placeholder="House / Flat / Building No., Street / Area"
+              />
+              <div className="grid grid-cols-1 gap-5 sm:grid-cols-3">
+                <Field {...bind("city")} label="City" autoComplete="address-level2" placeholder="e.g. Jaipur" />
+                <Field {...bind("state")} label="State" autoComplete="address-level1" placeholder="e.g. Rajasthan" />
+                <Field
+                  {...bind("pincode")}
+                  label="Pincode"
+                  inputMode="numeric"
+                  autoComplete="postal-code"
+                  pattern="[1-9][0-9]{5}"
+                  title="Enter a 6-digit pincode"
+                  placeholder="e.g. 302001"
+                />
+              </div>
+            </div>
+          </section>
 
-        {/* HEADER */}
-        <div className="mb-8 border-b border-[#e6ddd4] pb-5">
-          <span className="text-xs font-bold uppercase tracking-[0.2em] text-[#b76532]">
-            Final Step
-          </span>
-          <h1 className="mt-1 font-serif text-3xl text-[#241b15] md:text-4xl">
-            Secure Checkout
-          </h1>
+          <section className="panel-light p-6 md:p-8">
+            <h2 className="border-b border-line-soft pb-4 font-display text-4xl text-bark-deep">Payment Method</h2>
+            <div className="mt-5 flex items-start gap-4 rounded-xl border border-clay/30 bg-clay/5 p-4">
+              <Wallet size={20} className="mt-0.5 shrink-0 text-clay" />
+              <div>
+                <p className="text-sm font-semibold">Cash on Delivery</p>
+                <p className="mt-1 text-sm leading-relaxed text-stone">
+                  No payment is taken now. Your order is verified directly with the artisan first.
+                </p>
+              </div>
+            </div>
+          </section>
         </div>
 
-        {error && (
-          <div className="mb-6 flex items-center gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">
-            <AlertCircle size={18} className="shrink-0" />
-            <p>{error}</p>
+        <aside className="lg:col-span-5">
+          <div className="panel-light p-6 lg:sticky lg:top-28">
+            <h2 className="border-b border-line-soft pb-4 font-display text-4xl text-bark-deep">Order Review</h2>
+
+            <ul className="mt-4 max-h-[300px] divide-y divide-line-soft overflow-y-auto pr-2">
+              {cartItems.map((item) => (
+                <li key={item._id} className="flex items-center gap-3 py-3 first:pt-0">
+                  <div className="h-14 w-14 shrink-0 overflow-hidden rounded-lg border border-line bg-linen">
+                    <SafeImage src={item.image} alt="" fallback="Art" />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate font-display text-lg">{item.title}</p>
+                    <p className="text-xs text-stone">Qty: {item.quantity}</p>
+                  </div>
+                  <p className="shrink-0 text-sm font-semibold">{formatPrice(item.price * item.quantity)}</p>
+                </li>
+              ))}
+            </ul>
+
+            <dl className="mt-4 space-y-2 border-t border-line-soft pt-4 text-sm text-stone">
+              <div className="flex justify-between">
+                <dt>Subtotal</dt>
+                <dd>{formatPrice(total)}</dd>
+              </div>
+              <div className="flex justify-between">
+                <dt>Shipping</dt>
+                <dd className="text-emerald-700">Free</dd>
+              </div>
+              <div className="flex items-baseline justify-between border-t border-line-soft pt-3 text-base font-bold text-bark-deep">
+                <dt>Total Amount</dt>
+                <dd className="font-display text-4xl text-clay">{formatPrice(total)}</dd>
+              </div>
+            </dl>
+
+            <Alert tone="light" className="mt-5">{error}</Alert>
+
+            <button type="submit" disabled={submitting} className="btn btn-ink mt-6 w-full py-4">
+              {submitting ? <Spinner /> : <Lock size={16} />}
+              {submitting ? "Placing Order..." : "Place Order"}
+            </button>
+            <p className="mt-4 flex items-center justify-center gap-1.5 text-xs text-stone">
+              <ShieldCheck size={14} className="text-clay" /> Secure Handmade Order Commitment
+            </p>
           </div>
-        )}
-
-        <form onSubmit={handlePlaceOrder} className="grid grid-cols-1 gap-10 lg:grid-cols-12 lg:gap-12">
-          
-          {/* SHIPPING FORM (LEFT 7 COLS) */}
-          <div className="lg:col-span-7 space-y-6">
-            <div className="rounded-3xl border border-[#e6ddd4] bg-white p-6 md:p-8 shadow-sm">
-              <h2 className="font-serif text-2xl text-[#241b15] border-b border-[#f0ebe3] pb-4">
-                Delivery Address
-              </h2>
-
-              <div className="mt-6 space-y-4">
-                <div>
-                  <label className="block text-xs font-medium uppercase tracking-wider text-[#706761] mb-1.5">
-                    Full Name *
-                  </label>
-                  <input
-                    type="text"
-                    name="fullName"
-                    value={formData.fullName}
-                    onChange={handleChange}
-                    required
-                    placeholder="e.g. Priya Sharma"
-                    className="w-full rounded-xl border border-[#e6ddd4] bg-[#faf8f4] px-4 py-3 text-sm outline-none focus:ring-2 focus:ring-[#b76532]/30 text-[#29231f]"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-medium uppercase tracking-wider text-[#706761] mb-1.5">
-                    Phone Number *
-                  </label>
-                  <input
-                    type="tel"
-                    name="phone"
-                    value={formData.phone}
-                    onChange={handleChange}
-                    required
-                    placeholder="e.g. +91 98765 43210"
-                    className="w-full rounded-xl border border-[#e6ddd4] bg-[#faf8f4] px-4 py-3 text-sm outline-none focus:ring-2 focus:ring-[#b76532]/30 text-[#29231f]"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-medium uppercase tracking-wider text-[#706761] mb-1.5">
-                    Street Address *
-                  </label>
-                  <textarea
-                    rows={3}
-                    name="address"
-                    value={formData.address}
-                    onChange={handleChange}
-                    required
-                    placeholder="House / Flat / Building No., Street / Area"
-                    className="w-full rounded-xl border border-[#e6ddd4] bg-[#faf8f4] px-4 py-3 text-sm outline-none focus:ring-2 focus:ring-[#b76532]/30 text-[#29231f] resize-none"
-                  />
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                  <div>
-                    <label className="block text-xs font-medium uppercase tracking-wider text-[#706761] mb-1.5">
-                      City *
-                    </label>
-                    <input
-                      type="text"
-                      name="city"
-                      value={formData.city}
-                      onChange={handleChange}
-                      required
-                      placeholder="e.g. Jaipur"
-                      className="w-full rounded-xl border border-[#e6ddd4] bg-[#faf8f4] px-4 py-3 text-sm outline-none focus:ring-2 focus:ring-[#b76532]/30 text-[#29231f]"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-medium uppercase tracking-wider text-[#706761] mb-1.5">
-                      State *
-                    </label>
-                    <input
-                      type="text"
-                      name="state"
-                      value={formData.state}
-                      onChange={handleChange}
-                      required
-                      placeholder="e.g. Rajasthan"
-                      className="w-full rounded-xl border border-[#e6ddd4] bg-[#faf8f4] px-4 py-3 text-sm outline-none focus:ring-2 focus:ring-[#b76532]/30 text-[#29231f]"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-medium uppercase tracking-wider text-[#706761] mb-1.5">
-                      Pincode *
-                    </label>
-                    <input
-                      type="text"
-                      name="pincode"
-                      value={formData.pincode}
-                      onChange={handleChange}
-                      required
-                      placeholder="e.g. 302001"
-                      className="w-full rounded-xl border border-[#e6ddd4] bg-[#faf8f4] px-4 py-3 text-sm outline-none focus:ring-2 focus:ring-[#b76532]/30 text-[#29231f]"
-                    />
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            {/* PAYMENT INFORMATION */}
-            <div className="rounded-3xl border border-[#e6ddd4] bg-white p-6 md:p-8 shadow-sm">
-              <h2 className="font-serif text-xl text-[#241b15] border-b border-[#f0ebe3] pb-4 flex items-center justify-between">
-                <span>Payment Method</span>
-                <span className="text-xs font-sans text-emerald-700 bg-emerald-50 px-3 py-1 rounded-full font-medium">
-                  Direct Verification / Cash on Delivery
-                </span>
-              </h2>
-              <p className="mt-4 text-xs text-[#706761] leading-relaxed">
-                Orders are verified directly with the artisan. Complete payment integration (Razorpay / UPI) is ready for live deployment.
-              </p>
-            </div>
-          </div>
-
-          {/* ORDER REVIEW (RIGHT 5 COLS) */}
-          <div className="lg:col-span-5">
-            <div className="rounded-3xl border border-[#e6ddd4] bg-white p-6 shadow-sm sticky top-28">
-              <h2 className="font-serif text-2xl text-[#241b15] border-b border-[#f0ebe3] pb-4">
-                Order Review
-              </h2>
-
-              {/* PRODUCT LIST */}
-              <div className="mt-4 max-h-[300px] overflow-y-auto space-y-3 pr-2 divide-y divide-[#f0ebe3]">
-                {cartItems.map((item) => (
-                  <div key={item._id} className="pt-3 first:pt-0 flex items-center justify-between gap-3">
-                    <div className="flex items-center gap-3 min-w-0">
-                      <div className="h-12 w-12 shrink-0 overflow-hidden rounded-lg bg-[#eee5dc] border border-[#e6ddd4]">
-                        {item.image ? (
-                          <img src={item.image} alt={item.title} className="h-full w-full object-cover" />
-                        ) : (
-                          <div className="h-full w-full flex items-center justify-center text-[9px] text-[#a59a90]">
-                            Art
-                          </div>
-                        )}
-                      </div>
-                      <div className="min-w-0">
-                        <p className="text-xs font-serif text-[#29231f] truncate max-w-[170px]">{item.title}</p>
-                        <p className="text-[11px] text-[#8d8177]">Qty: {item.quantity}</p>
-                      </div>
-                    </div>
-
-                    <p className="text-xs font-semibold text-[#29231f] shrink-0">
-                      ₹{(item.price * item.quantity).toLocaleString("en-IN")}
-                    </p>
-                  </div>
-                ))}
-              </div>
-
-              {/* TOTALS */}
-              <div className="mt-6 border-t border-[#f0ebe3] pt-4 space-y-2 text-sm">
-                <div className="flex justify-between text-[#706761]">
-                  <span>Subtotal</span>
-                  <span>₹{total.toLocaleString("en-IN")}</span>
-                </div>
-                <div className="flex justify-between text-[#706761]">
-                  <span>Shipping</span>
-                  <span className="text-emerald-700">Free</span>
-                </div>
-                <div className="border-t border-[#f0ebe3] pt-3 flex justify-between font-bold text-base text-[#241b15]">
-                  <span>Total Amount</span>
-                  <span className="font-serif text-2xl text-[#b76532]">
-                    ₹{total.toLocaleString("en-IN")}
-                  </span>
-                </div>
-              </div>
-
-              {/* PLACE ORDER BUTTON */}
-              <button
-                type="submit"
-                disabled={loading}
-                className={`mt-6 flex w-full items-center justify-center gap-2 rounded-xl bg-[#b76532] py-4 text-sm font-semibold text-white shadow-md transition ${
-                  loading ? "opacity-75 cursor-wait" : "hover:bg-[#a05527]"
-                }`}
-              >
-                {loading ? (
-                  <>
-                    <div className="h-4 w-4 animate-spin rounded-full border-2 border-white/20 border-t-white" />
-                    Placing Order...
-                  </>
-                ) : (
-                  <>
-                    <Lock size={16} />
-                    Place Order
-                  </>
-                )}
-              </button>
-
-              <div className="mt-4 text-center">
-                <span className="text-[11px] text-[#a59a90] flex items-center justify-center gap-1">
-                  <ShieldCheck size={13} className="text-[#b76532]" />
-                  Secure Handmade Order Commitment
-                </span>
-              </div>
-            </div>
-          </div>
-        </form>
-      </main>
-    </div>
+        </aside>
+      </form>
+    </Page>
   );
 };
 

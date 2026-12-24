@@ -1,6 +1,13 @@
 const asyncHandler = require('../utils/asyncHandler');
 const Order = require('../models/order');
 const Product = require('../models/product');
+const ApiError = require('../utils/ApiError');
+
+// Put items back on the shelf
+const restoreStock = (items) =>
+  Promise.all(
+    items.map((item) => Product.updateOne({ _id: item.product }, { $inc: { stock: item.quantity } }))
+  );
 
 // Create Order (Protected, for buyers or authenticated users)
 const createOrder = asyncHandler(async (req, res) => {
@@ -19,57 +26,68 @@ const createOrder = asyncHandler(async (req, res) => {
     });
   }
 
-  const orderItems = [];
-  let totalAmount = 0;
-
-  // Validate products, stock, and build order items with correct prices and artisan references
-  for (const item of items) {
-    const product = await Product.findById(item.product || item.productId || item._id);
-
-    if (!product) {
-      return res.status(404).json({
-        message: `Product not found: ${item.title || item.product}`
-      });
-    }
-
-    const requestedQty = Number(item.quantity) || 1;
-
-    if (product.stock < requestedQty) {
-      return res.status(400).json({
-        message: `Insufficient stock for "${product.title}". Only ${product.stock} available.`
-      });
-    }
-
-    // Decrement stock
-    product.stock -= requestedQty;
-    await product.save();
-
-    const price = Number(product.price);
-    const itemTotal = price * requestedQty;
-    totalAmount += itemTotal;
-
-    orderItems.push({
-      product: product._id,
-      artisan: product.artistId,
-      title: product.title,
-      image: Array.isArray(product.image) ? product.image[0] : (product.image || ''),
-      price: price,
-      quantity: requestedQty
+  const quantityOf = (item) => (item.quantity === undefined ? 1 : Number(item.quantity));
+  if (items.some((item) => !Number.isInteger(quantityOf(item)) || quantityOf(item) < 1)) {
+    return res.status(400).json({
+      message: 'Quantities must be whole numbers of at least 1.'
     });
   }
 
-  const newOrder = await Order.create({
-    buyer: buyerId,
-    items: orderItems,
-    totalAmount,
-    shippingAddress,
-    status: 'pending'
-  });
+  const orderItems = [];
+  let totalAmount = 0;
 
-  res.status(201).json({
-    message: 'Order placed successfully',
-    order: newOrder
-  });
+  try {
+    // Validate products, stock, and build order items with correct prices and artisan references
+    for (const item of items) {
+      const product = await Product.findById(item.product || item.productId || item._id);
+
+      if (!product) {
+        throw new ApiError(404, `Product not found: ${item.title || item.product}`);
+      }
+
+      const requestedQty = quantityOf(item);
+
+      // Check and take the stock in one step, so two buyers can't get the same last piece
+      const taken = await Product.updateOne(
+        { _id: product._id, stock: { $gte: requestedQty } },
+        { $inc: { stock: -requestedQty } }
+      );
+
+      if (taken.modifiedCount === 0) {
+        throw new ApiError(400, `Insufficient stock for "${product.title}". Only ${product.stock || 0} available.`);
+      }
+
+      const price = Number(product.price);
+      const itemTotal = price * requestedQty;
+      totalAmount += itemTotal;
+
+      orderItems.push({
+        product: product._id,
+        artisan: product.artistId,
+        title: product.title,
+        image: Array.isArray(product.image) ? product.image[0] : (product.image || ''),
+        price: price,
+        quantity: requestedQty
+      });
+    }
+
+    const newOrder = await Order.create({
+      buyer: buyerId,
+      items: orderItems,
+      totalAmount,
+      shippingAddress,
+      status: 'pending'
+    });
+
+    res.status(201).json({
+      message: 'Order placed successfully',
+      order: newOrder
+    });
+  } catch (err) {
+    // The order did not go through, so nothing may stay reserved
+    await restoreStock(orderItems);
+    throw err;
+  }
 });
 
 // Get orders for current user (Buyer sees their orders, Artisan sees orders containing their products)
@@ -94,7 +112,7 @@ const getMyOrders = asyncHandler(async (req, res) => {
     let artisanRevenue = 0;
     let artisanProductCount = 0;
 
-    orders.forEach(order => {
+    orders.filter(order => order.status !== 'cancelled').forEach(order => {
       order.items.forEach(item => {
         if (item.artisan && item.artisan._id && item.artisan._id.toString() === userId.toString()) {
           artisanRevenue += item.price * item.quantity;
@@ -181,13 +199,26 @@ const updateOrderStatus = asyncHandler(async (req, res) => {
     });
   }
 
-  order.status = status;
-  order.updatedAt = Date.now();
-  await order.save();
+  // A cancelled order is final: its stock has already gone back on sale
+  const updatedOrder = await Order.findOneAndUpdate(
+    { _id: id, status: { $ne: 'cancelled' } },
+    { status, updatedAt: Date.now() },
+    { returnDocument: 'after' }
+  );
+
+  if (!updatedOrder) {
+    return res.status(400).json({
+      message: 'This order was cancelled and can no longer be changed.'
+    });
+  }
+
+  if (status === 'cancelled') {
+    await restoreStock(updatedOrder.items);
+  }
 
   res.json({
     message: `Order status updated to ${status}`,
-    order
+    order: updatedOrder
   });
 });
 
