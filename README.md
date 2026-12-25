@@ -1,517 +1,162 @@
-# KalaSetu 🎨
+# KalaSetu
 
-> **Where Art Finds Its People.**
+**Where art finds its people.**
 
-KalaSetu is a full-stack marketplace that connects **Indian artisans with people who appreciate authentic, handmade art**.
+KalaSetu is a full-stack marketplace for handmade work by Indian artisans. Artisans list their pieces and tell the story behind them. Buyers explore, view some pieces in 3D, and order from the people who made them.
 
-The goal is not just to sell products, but to give artisans a platform to **showcase their craft, share their stories, and reach a wider audience**, while allowing buyers to discover meaningful handmade creations.
+**[Visit the live site](https://kala-setu-rho.vercel.app)**
 
----
+> The backend runs on a free server that sleeps when unused, so products can take up to a minute to appear on the first visit.
 
-## ✨ Features
+## Features
 
-### 🔐 Authentication & Authorization
+**For buyers**
 
-* Buyer and Artisan registration
-* Secure login using JWT
-* Role-based access control
-* Protected routes
-* Artisan-specific permissions
-* Secure product ownership validation
-* Change password functionality
+- Search the marketplace, filter by category, art form and stock, and sort by date or price
+- Turn selected pieces around in 3D, and place them in your room with AR on a supported phone
+- Read artisans' stories and see everything they have made
+- Fill a cart before signing in; it moves to your account when you log in
+- Check out with cash on delivery and follow the status of each order
 
-### 🎨 Artisan
+**For artisans**
 
-* Artisan dashboard
-* Add new products
-* Edit products
-* Delete products
-* View their product collection
-* Manage product stock
-* Add product descriptions and stories
-* Artisan profile and story
-* Manage customer orders
+- List, edit and remove products, with photos, stock, a story and an optional 3D model
+- See orders and revenue on a dashboard
+- Move orders from pending to confirmed, shipped and delivered, or cancel them
+- Keep a public profile with craft, location, experience and story
 
-### 🛍️ Buyer
+**Under the hood**
 
-* Browse handmade products
-* Search products
-* Filter by category/art form
-* View detailed product information
-* Read the story behind a product
-* Explore artisan profiles
-* Add products to cart
-* Manage cart quantities
-* Checkout
-* Place orders
-* View order history
+- Stock is reserved when an order is placed and returned if the order is cancelled
+- Passwords are hashed, and artisans' contact details stay out of public profiles
+- Artisans can change only their own products, and update only orders that include their work
+- Repeated failed logins are blocked for a while
+- In production, browsers can use the API only from the approved website
 
-### 📖 Artisan Stories
+## Built with
 
-KalaSetu puts the **person behind the craft** at the center.
+| Part | Tools |
+| --- | --- |
+| Frontend | React 19, React Router, Vite, Tailwind CSS 4, Framer Motion, Axios |
+| 3D and AR | Google `<model-viewer>`, three.js |
+| Backend | Node.js, Express 5, Mongoose, JSON Web Tokens, bcryptjs |
+| Database | MongoDB Atlas |
+| Hosting | Vercel (frontend), Render (backend) |
 
-Buyers can explore artisan stories and learn about:
+## Run it on your computer
 
-* Artisan background
-* Craft specialization
-* Location
-* Experience
-* Personal story
-* Their handmade products
+You need Node.js 22.12 or newer and a MongoDB database. A free [MongoDB Atlas](https://www.mongodb.com/atlas) cluster works.
 
-### 📦 Orders
-
-* Create orders
-* View order details
-* Track order status
-* Artisan order management
-* Order status updates
-
-Supported statuses:
-
-```text
-Pending
-Confirmed
-Shipped
-Delivered
-Cancelled
-```
-
----
-
-## 🏗️ Tech Stack
-
-### Frontend
-
-* React
-* React Router
-* Tailwind CSS
-* Axios
-* Lucide React
-
-### Backend
-
-* Node.js
-* Express.js
-* MongoDB
-* Mongoose
-* JWT
-* bcrypt
-
-### Development
-
-* Vite
-* Nodemon
-* Git & GitHub
-
----
-
-## 📂 Project Structure
-
-```text
-KalaSetu/
-│
-├── frontend/
-│   │
-│   ├── src/
-│   │   ├── components/
-│   │   │   ├── Navbar.jsx
-│   │   │   └── ProductCard.jsx
-│   │   │
-│   │   ├── pages/
-│   │   │   ├── LandingPage.jsx
-│   │   │   ├── AuthPage.jsx
-│   │   │   ├── Marketplace.jsx
-│   │   │   ├── ProductDetails.jsx
-│   │   │   ├── ArtisanDashboard.jsx
-│   │   │   ├── AddProduct.jsx
-│   │   │   ├── EditProduct.jsx
-│   │   │   ├── Cart.jsx
-│   │   │   ├── Checkout.jsx
-│   │   │   ├── Orders.jsx
-│   │   │   ├── Stories.jsx
-│   │   │   ├── ArtisanProfile.jsx
-│   │   │   └── Profile.jsx
-│   │   │
-│   │   ├── context/
-│   │   │   └── AuthContext.jsx
-│   │   │
-│   │   ├── api/
-│   │   │   └── axios.js
-│   │   │
-│   │   ├── App.jsx
-│   │   └── main.jsx
-│   │
-│   ├── package.json
-│   └── ...
-│
-├── backend/
-│   │
-│   ├── src/
-│   │   ├── controllers/
-│   │   │   ├── auth.controller.js
-│   │   │   ├── product.controller.js
-│   │   │   └── order.controller.js
-│   │   │
-│   │   ├── models/
-│   │   │   ├── user.js
-│   │   │   ├── product.js
-│   │   │   └── order.js
-│   │   │
-│   │   ├── routes/
-│   │   │   ├── auth.routes.js
-│   │   │   ├── product.routes.js
-│   │   │   └── order.routes.js
-│   │   │
-│   │   ├── middleware/
-│   │   │   ├── auth.middleware.js
-│   │   │   └── role.middleware.js
-│   │   │
-│   │   ├── utils/
-│   │   ├── app.js
-│   │   └── server.js
-│   │
-│   ├── package.json
-│   └── ...
-│
-└── README.md
-```
-
----
-
-## 🔄 Application Flow
-
-### Artisan Flow
-
-```text
-Landing Page
-      ↓
-Signup as Artisan
-      ↓
-Login
-      ↓
-Artisan Dashboard
-      ↓
-Add Product
-      ↓
-MongoDB
-      ↓
-Product Published
-      ↓
-Edit / Delete Product
-      ↓
-Manage Orders
-```
-
-### Buyer Flow
-
-```text
-Landing Page
-      ↓
-Signup as Buyer
-      ↓
-Login
-      ↓
-Marketplace
-      ↓
-Search / Filter
-      ↓
-Product Details
-      ↓
-Read Artisan Story
-      ↓
-Add to Cart
-      ↓
-Checkout
-      ↓
-Place Order
-      ↓
-Order Confirmation
-      ↓
-Order History
-```
-
-### Story Flow
-
-```text
-Stories
-   ↓
-Artisan Story
-   ↓
-Artisan Profile
-   ↓
-Artisan's Products
-   ↓
-Product Details
-```
-
----
-
-## 🔑 Authentication
-
-KalaSetu uses **JWT-based authentication**.
-
-After successful login:
-
-```text
-Buyer
-  ↓
-Marketplace
-
-Artisan
-  ↓
-Artisan Dashboard
-```
-
-Protected backend routes verify the JWT before allowing access.
-
-Role-based authorization ensures that an artisan cannot modify another artisan's products.
-
----
-
-## 🗄️ Database
-
-KalaSetu uses **MongoDB** with **Mongoose**.
-
-Core relationships:
-
-```text
-User
- │
- ├── Artisan
- │     │
- │     └── Products
- │
- └── Buyer
-       │
-       └── Orders
-```
-
-Products contain information such as:
-
-```text
-title
-description
-price
-category
-artForm
-image
-material
-dimensions
-stock
-story
-model3D
-status
-artistId
-```
-
----
-
-## ⚙️ Environment Variables
-
-Copy `backend/.env.example` to `backend/.env` and fill in the values.
-
-| Where | Variable | What it is |
-| --- | --- | --- |
-| Backend | `MONGO_URI` | MongoDB connection string (required) |
-| Backend | `JWT_SECRET` | Long random value used to sign logins (required) |
-| Backend | `NODE_ENV` | `production` on the live server |
-| Backend | `CLIENT_ORIGIN` | Address of the website, required in production. Separate several with commas |
-| Frontend | `VITE_API_URL` | Backend address ending in `/api/v1`. Only needed on the live site |
-
-**Never commit your `.env` file to GitHub.** It is already in `.gitignore`.
-
----
-
-## 🚀 Getting Started
-
-### 1. Clone the repository
+**1. Get the code**
 
 ```bash
-git clone https://github.com/YOUR_USERNAME/KalaSetu.git
-
+git clone https://github.com/Justsnav/KalaSetu.git
 cd KalaSetu
 ```
 
-### 2. Install backend dependencies
+**2. Start the backend**
 
 ```bash
 cd backend
 npm install
 ```
 
-### 3. Configure environment variables
-
-Create:
-
-```text
-backend/.env
-```
-
-and add your MongoDB and JWT configuration.
-
-### 4. Start the backend
+Copy `backend/.env.example` to `backend/.env`, fill in `MONGO_URI` and `JWT_SECRET`, then run:
 
 ```bash
 npm run dev
 ```
 
-The backend should run on:
+The API starts on http://localhost:5000. Open http://localhost:5000/health to check it.
 
-```text
-http://localhost:5000
-```
-
-### 5. Install frontend dependencies
-
-Open another terminal:
+**3. Start the frontend** in a second terminal, from the `KalaSetu` folder
 
 ```bash
 cd frontend
 npm install
-```
-
-### 6. Start the frontend
-
-```bash
 npm run dev
 ```
 
-Vite will provide the local frontend URL.
+Open http://localhost:5173. The frontend needs no settings on your computer.
 
----
+To try both sides, sign up once as an artisan and once as a buyer with a different email.
 
-## 🌍 Deployment
+## Environment variables
 
-The backend runs on Render, the website on Vercel and the database on MongoDB Atlas.
+| Used by | Name | Needed | Purpose |
+| --- | --- | --- | --- |
+| Backend | `MONGO_URI` | Always | MongoDB connection string |
+| Backend | `JWT_SECRET` | Always | Long random value that signs logins |
+| Backend | `NODE_ENV` | Live site | Set to `production` |
+| Backend | `CLIENT_ORIGIN` | Live site | Website address allowed to use the API; separate several with commas |
+| Backend | `PORT` | Optional | Defaults to `5000` |
+| Backend | `JWT_EXPIRES_IN` | Optional | How long a login lasts; defaults to `7d` |
+| Frontend | `VITE_API_URL` | Live site | Backend address ending in `/api/v1` |
 
-1. **Atlas:** under Network Access, allow connections from Render. The free plan has no fixed address, so this means `0.0.0.0/0` with a strong database password.
-2. **Render:** choose New > Blueprint and pick this repository. It reads `render.yaml` and asks for:
-   - `MONGO_URI`: your Atlas connection string
-   - `CLIENT_ORIGIN`: your website address. Enter `https://example.com` for now and correct it in step 4
-3. **Vercel:** import this repository, set Root Directory to `frontend`, and add `VITE_API_URL` = `https://<your-render-address>/api/v1`.
-4. **Render again:** set `CLIENT_ORIGIN` to the address Vercel gave you, for example `https://kalasetu.vercel.app`.
+Keep real values in `.env`, which Git ignores. Never commit them.
 
-Check that `https://<your-render-address>/health` answers, then open the website and log in.
-
-- On Render's free plan the backend sleeps when unused, so the first visit after a quiet period is slow.
-- Changing `VITE_API_URL` needs a new Vercel deployment to take effect.
-- Vercel preview addresses are refused by the backend unless you add them to `CLIENT_ORIGIN`.
-
----
-
-## 🧪 Testing the Application
-
-### Artisan
+## Project structure
 
 ```text
-✓ Create artisan account
-✓ Login
-✓ Open dashboard
-✓ Add product
-✓ Verify product in MongoDB
-✓ Verify product appears on dashboard
-✓ Edit product
-✓ Delete product
+KalaSetu/
+├── backend/src/
+│   ├── config/        Settings, database connection, allowed websites
+│   ├── controllers/   Accounts, products and orders
+│   ├── middleware/    Login checks, roles, rate limits, errors
+│   ├── models/        User, Product and Order
+│   ├── routes/        API addresses
+│   └── server.js      Starts the backend
+├── frontend/
+│   ├── public/models/ 3D models
+│   └── src/
+│       ├── api/        Connection to the backend
+│       ├── components/ Shared interface parts
+│       ├── context/    Login, cart and notifications
+│       └── pages/      One file per page
+└── render.yaml        Render hosting setup
 ```
 
-### Buyer
+## API
 
-```text
-✓ Create buyer account
-✓ Login
-✓ Open marketplace
-✓ Browse products
-✓ Search products
-✓ Filter products
-✓ Open product details
-✓ Read artisan story
-✓ Add product to cart
-✓ Checkout
-✓ Place order
-✓ View order
-```
+Every address starts with `/api/v1`. Signed-in requests send `Authorization: Bearer <token>`.
 
-### Security
+| Method | Address | Who | What it does |
+| --- | --- | --- | --- |
+| POST | `/auth/signup` | Anyone | Create an account |
+| POST | `/auth/login` | Anyone | Log in |
+| GET | `/auth/me` | Signed in | Get your account |
+| PATCH | `/auth/profile` | Signed in | Update your profile |
+| PATCH | `/auth/change-password` | Signed in | Change your password |
+| GET | `/auth/artisans` | Anyone | List artisans |
+| GET | `/auth/artisans/:id` | Anyone | Get one artisan |
+| GET | `/products` | Anyone | List products |
+| GET | `/products/:id` | Anyone | Get one product |
+| POST | `/products` | Artisan | Add a product |
+| PUT | `/products/:id` | Product's artisan | Edit a product |
+| DELETE | `/products/:id` | Product's artisan | Remove a product |
+| POST | `/orders` | Signed in | Place an order |
+| GET | `/orders` | Signed in | Buyers get their orders; artisans get orders for their work |
+| GET | `/orders/:id` | Order's buyer or artisan | Get one order |
+| PATCH | `/orders/:id/status` | Order's artisan | Update the status |
 
-```text
-✓ Unauthenticated user cannot access protected routes
-✓ Buyer cannot access artisan dashboard
-✓ Artisan cannot modify another artisan's product
-✓ Buyer can only access their own orders
-```
+## Deploy your own
 
----
+1. **MongoDB Atlas:** use a strong database password. Under Network Access, allow `0.0.0.0/0`, because Render's free plan has no fixed address.
+2. **Render:** choose **New > Blueprint** and select your copy of this repository. Enter your `MONGO_URI`, and `https://example.com` as a temporary `CLIENT_ORIGIN`.
+3. **Vercel:** import the repository as a single project with `frontend` as the Root Directory. Set `VITE_API_URL` to `https://<your-render-address>/api/v1`.
+4. **Render again:** change `CLIENT_ORIGIN` to your Vercel address, then deploy.
 
-## 🎨 Design Philosophy
+If the site opens but products don't load, check that `CLIENT_ORIGIN` exactly matches the website address. After changing `VITE_API_URL`, redeploy on Vercel.
 
-KalaSetu intentionally uses a warm, earthy visual language inspired by traditional Indian art and craftsmanship.
+## What's next
 
-The design uses:
+- Photo uploads (products currently use image links)
+- Online payments
+- Password reset by email
+- Order history for artisans who also buy
+- Reviews and wishlists
+- Automated tests
 
-* Deep brown
-* Cream
-* Terracotta
-* Antique gold
-* Serif typography
-* Large artwork imagery
-* Subtle borders
-* Minimal animations
+## Author
 
-The intention is to make the interface feel less like a generic e-commerce website and more like a **digital gallery for handmade art**.
-
----
-
-## 🌱 Future Improvements
-
-Planned improvements include:
-
-* [ ] Cloudinary image uploads
-* [ ] Online payment integration
-* [ ] Product reviews & ratings
-* [ ] Wishlist
-* [ ] Artisan verification
-* [ ] Advanced product filtering
-* [ ] Notifications
-* [ ] Email order updates
-* [ ] Personalized recommendations
-* [ ] Artisan analytics
-* [ ] Admin dashboard
-* [ ] Production deployment
-
----
-
-## 💡 Why KalaSetu?
-
-Many handmade products have a story that gets lost when they are reduced to a product listing.
-
-KalaSetu is built around a simple idea:
-
-> **A handmade product is more than what you buy — it is the story, skill, and tradition behind it.**
-
-The platform aims to create a direct connection between **the person who makes the art and the person who values it**.
-
----
-
-## 👨‍💻 Author
-
-**Abhinav**
-
-Built as a full-stack project to explore:
-
-* React
-* Node.js
-* Express
-* MongoDB
-* JWT Authentication
-* REST APIs
-* Role-based authorization
-* Full-stack application architecture
-
----
-
-## ⭐ Support
-
-If you like the idea behind KalaSetu, consider giving the repository a ⭐ on GitHub.
-
-**KalaSetu — Where Art Finds Its People.**
+Made by **Abhinav Kumar** ([@Justsnav](https://github.com/Justsnav)).
